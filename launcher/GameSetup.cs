@@ -14,6 +14,7 @@ internal static class GameSetup
     internal const long FlashZipBytes = 9_210_715;
     private const int MaximumFlashZipBytes = 16 * 1024 * 1024;
     internal readonly record struct FlashProgress(string Status, long? Received);
+    internal sealed class FlashDownloadException(string message) : IOException(message) { }
     private const string FlashZipHash = "1b2c9fd7f17f0577f1b1cb961312534dc5f0c856f439bddcd34656ff1e510bb6";
     private const string FlashVersion = "29_0_0_171";
     private static readonly (string Name, string Hash)[] FlashFiles =
@@ -269,9 +270,8 @@ internal static class GameSetup
             }
         }
 
-        throw new IOException("無法從 GitHub 取得通過驗證的 Flash 檔案。\n"
-            + string.Join("、", errors) + "。\n"
-            + "如果你已有 ppflash.zip，請在「設定」按「選擇本機 Flash ZIP」。");
+        throw new FlashDownloadException("無法從 GitHub 取得通過驗證的 Flash 檔案。\n"
+            + string.Join("、", errors) + "。");
     }
 
     private static bool MatchesHash(byte[] actual, string expected) =>

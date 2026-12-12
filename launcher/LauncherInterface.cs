@@ -22,7 +22,6 @@ internal sealed partial class LauncherForm
     private readonly SettingsButton openInstallFolder = new() { Text = "開啟安裝檔資料夾" };
     private readonly SettingsButton openBrowserFolder = new() { Text = "開啟瀏覽器資料夾" };
     private readonly LinkLabel settingsBack = Link("返回主畫面");
-    private readonly SettingsButton localFlash = new() { Text = "選擇本機 Flash ZIP" };
     private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
     private readonly SettingsButton configure = new() { Text = "設定 Flash" };
     private readonly SettingsButton detectBrowserButton = new() { Text = "重新偵測" };
@@ -195,27 +194,10 @@ internal sealed partial class LauncherForm
         browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
         detectBrowserButton.Click += (_, _) => DetectBrowser();
         configure.Click += async (_, _) => await ConfigureFlashAsync();
-        Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10, FontStyle.Bold);
-        Place(settingsPanel, detectBrowserButton, 189, 299, 108, 36, 10);
-        Place(settingsPanel, configure, 306, 299, 116, 36, 10);
-        Place(settingsPanel, localFlash, 20, 341, 158, 24, 8.5f);
-        localFlash.Click += async (_, _) =>
-        {
-            if (browser is null)
-            {
-                ShowError("請先完成遊戲瀏覽器的安裝。");
-                return;
-            }
-            using var picker = new OpenFileDialog
-            {
-                Title = "選擇專案提供的 ppflash.zip",
-                Filter = "Flash 壓縮檔 (*.zip)|*.zip",
-                CheckFileExists = true,
-                Multiselect = false,
-            };
-            if (picker.ShowDialog(this) == DialogResult.OK)
-                await ConfigureFlashAsync(picker.FileName);
-        };
+        Place(settingsPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 20, 302, 402, 1);
+        Place(settingsPanel, browserInstall, 20, 315, 174, 36, 10, FontStyle.Bold);
+        Place(settingsPanel, configure, 20, 315, 174, 36, 10);
+        Place(settingsPanel, detectBrowserButton, 300, 315, 122, 36, 10);
         var version = Application.ProductVersion.Split('+')[0];
         Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作", ContentAlignment.MiddleRight), 195, 369, 227, 19, 8);
     }

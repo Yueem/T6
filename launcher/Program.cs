@@ -67,19 +67,21 @@ internal sealed partial class LauncherForm : Form
         setupHint.Text = downloadingBrowser ? browserDownloadStatus :
             installingBrowser ? "正在安裝。瀏覽器檔案會放到啟動器旁的 Browser 資料夾。" :
             configuring ? flashSetupStatus :
-            ready ? "遊戲環境已就緒。" :
+            ready ? "●  遊戲環境已就緒" :
             found ? "瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。" :
             browserInstaller is not null ? "按「開始遊戲」即可準備遊戲瀏覽器。" :
             "按「開始遊戲」，啟動器會協助完成首次設定。";
         settingsBack.Enabled = !configuring && !preparingGame;
         detectBrowserButton.Enabled = !busy;
-        localFlash.Enabled = found && !ready && !busy;
+        setupHint.ForeColor = ready && !busy ? Green : Ink;
         settings.Enabled = !preparingGame;
         repair.Enabled = !busy;
         configure.Enabled = found && !ready && !busy;
+        configure.Visible = found && !ready && !downloadingBrowser && !installingBrowser;
         browserInstall.Enabled = downloadingBrowser
             ? browserDownload?.IsCancellationRequested == false
             : !busy;
+        browserInstall.Visible = !found || downloadingBrowser || installingBrowser;
         play.Enabled = !busy && !testingConnections;
         directPlay.Enabled = play.Enabled;
         play.Text = installingBrowser ? "正在安裝遊戲瀏覽器…" :
@@ -92,7 +94,7 @@ internal sealed partial class LauncherForm : Form
         openBrowserFolder.Enabled = found;
     }
 
-    private async Task ConfigureFlashAsync(string? localZip = null)
+    private async Task ConfigureFlashAsync()
     {
         if (configuring || browser is not string selectedBrowser || !File.Exists(selectedBrowser))
             return;
@@ -122,7 +124,30 @@ internal sealed partial class LauncherForm : Form
         RefreshStatus();
         try
         {
-            await GameSetup.InstallFlashAsync(selectedBrowser, localZip, progress);
+            try
+            {
+                await GameSetup.InstallFlashAsync(selectedBrowser, progress: progress);
+            }
+            catch (GameSetup.FlashDownloadException error)
+            {
+                downloadBar.Hide();
+                if (MessageBox.Show(this, error.Message + "\n\n要改用本機的 ppflash.zip 嗎？",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+                    != DialogResult.Yes)
+                    return;
+
+                using var picker = new OpenFileDialog
+                {
+                    Title = "選擇專案提供的 ppflash.zip",
+                    Filter = "Flash 壓縮檔 (*.zip)|*.zip",
+                    CheckFileExists = true,
+                };
+                if (picker.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                downloadBar.Begin("本機 Flash 安裝進度");
+                await GameSetup.InstallFlashAsync(selectedBrowser, picker.FileName, progress);
+            }
         }
         catch (UnauthorizedAccessException)
         {

@@ -51,6 +51,14 @@ internal sealed partial class LauncherForm
     private void BuildInterface()
     {
         Text = "第六大陸 T6 Launcher";
+        var assembly = typeof(LauncherForm).Assembly;
+        using (var iconStream = assembly.GetManifestResourceStream("T6Launcher.T6.ico")!)
+        using (var sourceIcon = new Icon(iconStream))
+        {
+            var windowIcon = (Icon)sourceIcon.Clone();
+            Icon = windowIcon;
+            Disposed += (_, _) => windowIcon.Dispose();
+        }
         Font = new Font("Microsoft JhengHei UI", 10F);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
@@ -62,12 +70,23 @@ internal sealed partial class LauncherForm
 
         content.Padding = new Padding(40, 20, 40, 20);
         Controls.Add(content);
-        var title = Caption("第 六 大 陸", 27, Color.White, FontStyle.Bold);
+        using var logoStream = assembly.GetManifestResourceStream("T6Launcher.Logo.png")!;
+        using var sourceLogo = Image.FromStream(logoStream);
+        var logoImage = new Bitmap(sourceLogo);
+        var title = new PictureBox
+        {
+            AccessibleName = "第六大陸標誌",
+            Image = logoImage,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Height = 100,
+            TabStop = false,
+        };
+        title.Disposed += (_, _) => logoImage.Dispose();
         var subtitle = Caption("找回當年的那份回憶", 10, Color.FromArgb(224, 231, 255));
         var heading = Stack();
         heading.BackColor = Indigo;
         heading.Padding = new Padding(10, 13, 10, 13);
-        Add(heading, title);
+        Add(heading, title, bottom: 4);
         Add(heading, subtitle);
         Add(content, heading, bottom: 16);
 

@@ -21,7 +21,7 @@ internal static class GameSetup
     internal static readonly string DataPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "T6Launcher");
     internal static string BrowserInstallerPath => Path.Combine(
-        DataPath, "Installers", "360cse_13.5.2036.0.exe");
+        AppContext.BaseDirectory, "360cse_13.5.2036.0.exe");
     private static string BrowserSetting => Path.Combine(DataPath, "browser.txt");
     private static string FlashPath(string browser) =>
         Path.Combine(Path.GetDirectoryName(browser)!, "components", "ppflash", FlashVersion);

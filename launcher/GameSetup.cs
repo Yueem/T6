@@ -8,7 +8,10 @@ internal static class GameSetup
     internal const string BrowserDownload = "https://down.360safe.com/cse/360cse_13.5.2036.0.exe";
     internal const long BrowserInstallerBytes = 70_617_616;
     private const string BrowserInstallerHash = "e1ec4c7b4450c79bb9e3636e20c2f2b01b7619032d0f031eb2733c8344fc34fc";
-    private const string FlashDownload = "https://raw.githubusercontent.com/Yueem/T6/0f055ea3077e8641763604347da7f9bee5ca244b/ppflash.zip";
+    private const string FlashRevision = "0f055ea3077e8641763604347da7f9bee5ca244b";
+    private const string FlashDownload = "https://raw.githubusercontent.com/Yueem/T6/" + FlashRevision + "/ppflash.zip";
+    private const string FlashBackup = "https://api.github.com/repos/Yueem/T6/contents/ppflash.zip?ref=" + FlashRevision;
+    private const int MaximumFlashZipBytes = 16 * 1024 * 1024;
     private const string FlashZipHash = "1b2c9fd7f17f0577f1b1cb961312534dc5f0c856f439bddcd34656ff1e510bb6";
     private const string FlashVersion = "29_0_0_171";
     private static readonly (string Name, string Hash)[] FlashFiles =
@@ -130,7 +133,7 @@ internal static class GameSetup
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    internal static async Task InstallFlashAsync(string browser)
+    internal static async Task InstallFlashAsync(string browser, string? localZip = null)
     {
         string target = FlashPath(browser);
         if (FlashReady(browser))
@@ -138,14 +141,7 @@ internal static class GameSetup
         if (Directory.Exists(target))
             throw new InvalidOperationException("已有 Flash 版本資料夾，但檔案未通過檢查。請先關閉遊戲瀏覽器，再備份並移走該資料夾後重試。\n" + target);
 
-        using var client = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(90),
-            MaxResponseContentBufferSize = 16 * 1024 * 1024,
-        };
-        byte[] bytes = await client.GetByteArrayAsync(FlashDownload);
-        if (!MatchesHash(SHA256.HashData(bytes), FlashZipHash))
-            throw new InvalidDataException("Flash 下載檔案沒有通過驗證，設定已停止。");
+        byte[] bytes = await LoadFlashZipAsync(localZip);
 
         using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var parent = Path.GetDirectoryName(target)!;
@@ -174,6 +170,71 @@ internal static class GameSetup
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static async Task<byte[]> LoadFlashZipAsync(string? localZip)
+    {
+        string nearbyZip = Path.Combine(AppContext.BaseDirectory, "ppflash.zip");
+        if (localZip is not null || File.Exists(nearbyZip))
+        {
+            await using var file = File.OpenRead(localZip ?? nearbyZip);
+            if (file.Length is <= 0 or > MaximumFlashZipBytes)
+                throw new InvalidDataException("本機 Flash ZIP 的檔案大小不符，請選用專案提供的 ppflash.zip。");
+            var bytes = new byte[(int)file.Length];
+            await file.ReadExactlyAsync(bytes);
+            if (!MatchesHash(SHA256.HashData(bytes), FlashZipHash))
+                throw new InvalidDataException("本機 Flash ZIP 未通過完整性驗證，請選用專案提供的 ppflash.zip。");
+            return bytes;
+        }
+
+        using var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(25),
+            MaxResponseContentBufferSize = MaximumFlashZipBytes,
+        };
+        return await DownloadFlashZipAsync(client);
+    }
+
+    internal static async Task<byte[]> DownloadFlashZipAsync(HttpClient client)
+    {
+        var errors = new List<string>();
+        foreach (var (url, label, accept) in new[]
+        {
+            (FlashDownload, "GitHub 檔案站", "application/octet-stream"),
+            (FlashBackup, "GitHub API", "application/vnd.github.raw+json"),
+        })
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.UserAgent.ParseAdd("T6Launcher/0.2.7");
+                request.Headers.Accept.ParseAdd(accept);
+                using var response = await client.SendAsync(request);
+                response.EnsureSuccessStatusCode();
+                byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                if (MatchesHash(SHA256.HashData(bytes), FlashZipHash))
+                    return bytes;
+                errors.Add($"{label}未通過檔案驗證");
+            }
+            catch (HttpRequestException error)
+            {
+                var reason = error.StatusCode is { } status ? $"HTTP {(int)status}" : error.HttpRequestError switch
+                {
+                    HttpRequestError.NameResolutionError => "無法解析網址",
+                    HttpRequestError.SecureConnectionError => "HTTPS 連線失敗",
+                    _ => "連線失敗",
+                };
+                errors.Add($"{label} {reason}");
+            }
+            catch (OperationCanceledException)
+            {
+                errors.Add($"{label}下載逾時");
+            }
+        }
+
+        throw new IOException("無法從 GitHub 取得通過驗證的 Flash 檔案。\n"
+            + string.Join("、", errors) + "。\n"
+            + "如果你已有 ppflash.zip，請在「設定」按「選擇本機 Flash ZIP」。");
     }
 
     private static bool MatchesHash(byte[] actual, string expected) =>

@@ -63,7 +63,7 @@ internal sealed partial class LauncherForm : Form
             browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
         setupHint.Text = downloadingBrowser ? browserDownloadStatus :
             installingBrowser ? "正在安裝。瀏覽器檔案會放到啟動器旁的 Browser 資料夾。" :
-            configuring ? "正在下載並驗證 Flash…" :
+            configuring ? "正在準備並驗證 Flash…" :
             ready ? "遊戲環境已就緒。" :
             found ? "瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。" :
             browserInstaller is not null ? "按「開始遊戲」即可準備遊戲瀏覽器。" :
@@ -87,7 +87,7 @@ internal sealed partial class LauncherForm : Form
         openBrowserFolder.Enabled = found;
     }
 
-    private async Task ConfigureFlashAsync()
+    private async Task ConfigureFlashAsync(string? localZip = null)
     {
         if (configuring || browser is not string selectedBrowser || !File.Exists(selectedBrowser))
             return;
@@ -96,7 +96,7 @@ internal sealed partial class LauncherForm : Form
         RefreshStatus();
         try
         {
-            await GameSetup.InstallFlashAsync(selectedBrowser);
+            await GameSetup.InstallFlashAsync(selectedBrowser, localZip);
         }
         catch (UnauthorizedAccessException)
         {

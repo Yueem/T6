@@ -197,8 +197,27 @@ internal sealed partial class LauncherForm
         Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10);
         Place(settingsPanel, detect, 189, 299, 108, 36, 10);
         Place(settingsPanel, configure, 306, 299, 116, 36, 10);
+        var localFlash = Link("選擇本機 Flash ZIP");
+        Place(settingsPanel, localFlash, 20, 343, 158, 22, 9);
+        localFlash.Click += async (_, _) =>
+        {
+            if (browser is null)
+            {
+                ShowError("請先完成遊戲瀏覽器的安裝。");
+                return;
+            }
+            using var picker = new OpenFileDialog
+            {
+                Title = "選擇專案提供的 ppflash.zip",
+                Filter = "Flash 壓縮檔 (*.zip)|*.zip",
+                CheckFileExists = true,
+                Multiselect = false,
+            };
+            if (picker.ShowDialog(this) == DialogResult.OK)
+                await ConfigureFlashAsync(picker.FileName);
+        };
         var version = Application.ProductVersion.Split('+')[0];
-        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作"), 20, 344, 402, 19, 8);
+        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作", ContentAlignment.MiddleRight), 195, 344, 227, 19, 8);
     }
 
     private void Place(Control parent, Control control, int x, int y, int width, int height,

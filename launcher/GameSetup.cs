@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using Microsoft.Win32;
 
 namespace T6Launcher;
 
@@ -45,6 +46,10 @@ internal static class GameSetup
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
 
+        var registered = FindRegisteredBrowser();
+        if (registered is not null)
+            return registered;
+
         string[] roots =
         [
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -62,6 +67,62 @@ internal static class GameSetup
                     string candidate = Path.Combine(application, name);
                     if (IsBrowser(candidate))
                         return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static string? FindRegisteredBrowser()
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(hive, view);
+                    foreach (var name in BrowserNames)
+                    {
+                        using var registered = root.OpenSubKey(
+                            @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + name);
+                        string? executable = (registered?.GetValue(null) as string)?.Trim().Trim('"');
+                        if (IsBrowser(executable))
+                            return executable;
+                    }
+
+                    using var programs = root.OpenSubKey(
+                        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                    if (programs is null)
+                        continue;
+                    foreach (var key in programs.GetSubKeyNames())
+                    {
+                        using var installed = programs.OpenSubKey(key);
+                        var title = (installed?.GetValue("DisplayName") as string) ?? "";
+                        if (!title.Contains("360", StringComparison.OrdinalIgnoreCase)
+                            || !(title.Contains("极速") || title.Contains("極速")
+                                || title.Contains("Extreme", StringComparison.OrdinalIgnoreCase)))
+                            continue;
+
+                        var folder = (installed?.GetValue("InstallLocation") as string)?.Trim().Trim('"');
+                        if (string.IsNullOrEmpty(folder) || !Path.IsPathFullyQualified(folder))
+                            continue;
+                        foreach (var application in new[] { folder, Path.Combine(folder, "Application"),
+                            Path.Combine(folder, "Chrome", "Application") })
+                        {
+                            foreach (var name in BrowserNames)
+                            {
+                                string candidate = Path.Combine(application, name);
+                                if (IsBrowser(candidate))
+                                    return candidate;
+                            }
+                        }
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                    or System.Security.SecurityException)
+                {
+                    // Continue with the other registry views and common installation folders.
                 }
             }
         }

@@ -67,6 +67,8 @@ internal sealed partial class LauncherForm : Form
         play.Enabled = ready && !busy;
         setupLink.Visible = !ready;
         openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
+        installedBrowserPath.Text = found ? browser : "尚未找到";
+        openBrowserFolder.Enabled = found;
     }
 
     private void PickBrowser()
@@ -169,15 +171,22 @@ internal sealed partial class LauncherForm : Form
         {
             try
             {
-                Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true })?.Dispose();
+                using var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
+                if (process is not null)
+                {
+                    await process.WaitForExitAsync();
+                    if (!IsDisposed && !Disposing)
+                        DetectBrowser();
+                }
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {
                 // The player canceled the Windows prompt. The verified file is still available.
             }
-            catch (Win32Exception)
+            catch (Exception error) when (error is Win32Exception or InvalidOperationException)
             {
-                ShowError("無法啟動 360 安裝程式。請確認 Windows 顯示的訊息。");
+                if (!IsDisposed && !Disposing)
+                    ShowError("無法開啟或追蹤 360 安裝程式。請確認 Windows 顯示的訊息，或安裝後按「重新偵測」。");
             }
             return;
         }
@@ -263,9 +272,10 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
-    private void OpenInstallFolder()
+    private void OpenInstallFolder() => OpenFolder(Path.GetDirectoryName(GameSetup.BrowserInstallerPath)!);
+
+    private void OpenFolder(string folder)
     {
-        var folder = Path.GetDirectoryName(GameSetup.BrowserInstallerPath)!;
         try
         {
             Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();

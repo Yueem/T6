@@ -385,7 +385,10 @@ internal sealed partial class LauncherForm
                 entranceChoices[i].SetResult(label, i == recommended);
             }
             int reliable = results.Count(result => !result.StoppedEarly && result.Successes >= LineSampler.MinimumSuccessfulRounds);
-            SetStatus(networkStatus, reliable > 0 ? $"●  {reliable}/{results.Length} 可連線" : "沒有穩定線路", reliable > 0);
+            string networkSummary = reliable == 0 ? "沒有穩定線路"
+                : results.Any(result => result.StoppedEarly) ? "●  測速完成"
+                : $"●  {reliable}/{results.Length} 可連線";
+            SetStatus(networkStatus, networkSummary, reliable > 0);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

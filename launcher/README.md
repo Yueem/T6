@@ -1,0 +1,22 @@
+# 第六大陸玩家啟動器
+
+Windows 10 22H2 / Windows 11（64 位元）的非官方測試版。第一次使用需要下載並安裝 README 指定的 360 極速瀏覽器 13.5.2036.0。
+
+1. 開啟 `T6Launcher.exe`。還沒裝瀏覽器時，按「下載指定瀏覽器」，執行下載的安裝程式。安裝時可保留原本的預設瀏覽器。
+2. 回到啟動器按「重新偵測」。如果找不到，按「手動選擇」，選取已安裝的 `360Chrome\Chrome\Application\360chrome.exe`，或同資料夾中的 `360cse.exe`。
+3. 按「設定 Flash」。啟動器會從本儲存庫的固定版本下載並驗證檔案，放進瀏覽器對應的 `components\ppflash` 資料夾。
+4. 選擇遊戲入口並按「開始遊戲」。之後可直接回到這個畫面啟動遊戲。
+
+舊版瀏覽器和 Flash 已停止安全更新。請只用它們開啟遊戲，並保留 Windows 防護。啟動器會要求瀏覽器使用獨立的使用者資料目錄，是否生效仍需在指定版本上實測。
+
+如果設定時表示已有未通過驗證的 Flash，請先關閉遊戲瀏覽器並備份錯誤訊息中列出的版本資料夾。將該版本資料夾移出後，可以再執行設定。
+
+## 建置 Windows 測試版
+
+在儲存庫根目錄使用 .NET 10 SDK：
+
+```sh
+dotnet publish launcher/T6Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/launcher
+```
+
+發布目錄中的 `T6Launcher.exe` 內含 .NET 執行階段。瀏覽器與 Flash 由玩家第一次使用時個別取得。

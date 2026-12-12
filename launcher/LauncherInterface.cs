@@ -50,11 +50,13 @@ internal sealed partial class LauncherForm
     private readonly Label[] timings = new Label[Entrances.Length];
     private readonly TableLayoutPanel content = Stack();
     private readonly TableLayoutPanel settingsPanel = Stack();
+    private readonly DashboardPanel dashboard = new() { AutoScroll = true };
+    private bool testingConnections;
     private readonly CancellationTokenSource formCancellation = new();
 
     private void BuildInterface()
     {
-        Text = "第六大陸 T6 Launcher";
+        Text = "第六大陸啟動器";
         var assembly = typeof(LauncherForm).Assembly;
         using (var iconStream = assembly.GetManifestResourceStream("T6Launcher.T6.ico")!)
         using (var sourceIcon = new Icon(iconStream))
@@ -66,53 +68,45 @@ internal sealed partial class LauncherForm
         Font = new Font("Microsoft JhengHei UI", 10F);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(560, 720);
-        MinimumSize = new Size(480, 440);
-        BackColor = Sky;
+        ClientSize = new Size(1120, 700);
+        MinimumSize = new Size(915, 565);
+        BackColor = Color.FromArgb(12, 117, 207);
         ForeColor = Ink;
-        AutoScroll = true;
+        DoubleBuffered = true;
 
-        content.Padding = new Padding(22, 16, 22, 16);
-        Controls.Add(content);
-        using var logoStream = assembly.GetManifestResourceStream("T6Launcher.Logo.png")!;
-        using var sourceLogo = Image.FromStream(logoStream);
-        var logoImage = new Bitmap(sourceLogo);
-        var title = new PictureBox
-        {
-            AccessibleName = "第六大陸標誌",
-            Image = logoImage,
-            BackColor = Color.Transparent,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            Height = 100,
-            TabStop = false,
-        };
-        title.Disposed += (_, _) => logoImage.Dispose();
-        var subtitle = Caption("找回當年的那份回憶", 10, Color.White, FontStyle.Bold);
-        subtitle.BackColor = Color.Transparent;
-        var heading = Surface();
-        heading.BackColor = Color.FromArgb(5, 71, 153);
-        using var skyStream = assembly.GetManifestResourceStream("T6Launcher.Hero.jpg")!;
-        using var sourceSky = Image.FromStream(skyStream);
-        var skyImage = new Bitmap(sourceSky);
-        heading.BackgroundImage = skyImage;
-        heading.BackgroundImageLayout = ImageLayout.Stretch;
-        heading.Disposed += (_, _) => skyImage.Dispose();
-        heading.Padding = new Padding(34, 12, 34, 15);
-        Add(heading, title, bottom: 4);
-        Add(heading, subtitle);
-        Add(content, heading, bottom: 16);
+        using var backdropStream = assembly.GetManifestResourceStream("T6Launcher.Backdrop.jpg")!;
+        using var sourceBackdrop = Image.FromStream(backdropStream);
+        var backdrop = new Bitmap(sourceBackdrop);
+        BackgroundImage = backdrop;
+        BackgroundImageLayout = ImageLayout.Stretch;
+        Disposed += (_, _) => backdrop.Dispose();
 
-        var overview = Card("遊戲環境檢查");
-        var status = Grid();
-        foreach (var (label, value) in new[] { ("遊戲瀏覽器", browserStatus),
-                                               ("Flash 播放元件", flashStatus),
-                                               ("網路連線", networkStatus) })
-            AddPair(status, EntryLabel(label), value);
+        dashboard.BackColor = Color.FromArgb(220, 242, 255);
+        content.BackColor = Color.Transparent;
+        content.Padding = new Padding(17, 12, 17, 10);
+        dashboard.Controls.Add(content);
+        Controls.Add(dashboard);
+
+        var environment = Stack();
+        environment.ColumnCount = 3;
+        for (int column = 0; column < 3; column++)
+            environment.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+
+        AddEnvironmentStatus(environment, 0, "瀏覽器", browserStatus);
+        AddEnvironmentStatus(environment, 1, "Flash", flashStatus);
+        AddEnvironmentStatus(environment, 2, "網路", networkStatus);
         SetStatus(networkStatus, "待測試");
-        Add(overview, status);
-        Add(content, overview, bottom: 12);
+        Add(content, environment, bottom: 8);
 
-        var routes = Card("選擇遊戲線路");
+        var routes = Stack();
+        var routeHeading = Grid();
+        var routeTitle = Caption("選擇遊戲線路", 12, Ink, FontStyle.Bold);
+        routeTitle.TextAlign = ContentAlignment.MiddleLeft;
+        StyleButton(retest);
+        retest.Text = "重新測試";
+        retest.Click += async (_, _) => await TestConnectionsAsync();
+        AddPair(routeHeading, routeTitle, retest);
+        Add(routes, routeHeading, bottom: 4);
         var routeGrid = Grid();
         for (int i = 0; i < Entrances.Length; i++)
         {
@@ -131,17 +125,12 @@ internal sealed partial class LauncherForm
             AddPair(routeGrid, entranceChoices[i], timings[i]);
             choice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         }
-        Add(routes, routeGrid, bottom: 6);
-        StyleButton(retest);
-        retest.Click += async (_, _) => await TestConnectionsAsync();
-        var routeActions = Grid();
-        AddPair(routeActions, Caption("顯示 HTTP 回應時間", 9, Muted), retest);
-        Add(routes, routeActions);
-        Add(content, routes, bottom: 14);
+        Add(routes, routeGrid, bottom: 3);
+        Add(content, routes, bottom: 7);
 
         StyleButton(play, primary: true);
         play.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
-        play.MinimumSize = new Size(0, 54);
+        play.MinimumSize = new Size(0, 48);
         play.Click += async (_, _) => await StartGameAsync();
         Add(content, play, bottom: 10);
         Add(content, firstRunHint, bottom: 8);
@@ -206,12 +195,48 @@ internal sealed partial class LauncherForm
         settingsPanel.Visible = false;
 
         var version = Application.ProductVersion.Split('+')[0];
-        Add(content, Caption($"v{version}   ·   非官方玩家製作", 9, Muted));
+        Add(content, Caption($"v{version}   ·   非官方玩家製作", 8, Muted));
+
+        ClientSizeChanged += (_, _) => PositionDashboard();
+        content.SizeChanged += (_, _) => PositionDashboard();
+        PositionDashboard();
+    }
+
+    private void PositionDashboard()
+    {
+        int padding = LogicalToDeviceUnits(22);
+        int width = Math.Min(ClientSize.Width - padding * 2,
+            Math.Clamp((int)(ClientSize.Width * .40), LogicalToDeviceUnits(360), LogicalToDeviceUnits(560)));
+        int maxHeight = Math.Max(1, ClientSize.Height - padding * 2);
+        if (width < 1)
+            return;
+
+        // Keep the panel attached to the lower right. The settings content scrolls on shorter screens.
+        int height = Math.Clamp(content.Height, 1, maxHeight);
+        var bounds = new Rectangle(ClientSize.Width - padding - width,
+            ClientSize.Height - padding - height, width, height);
+        if (dashboard.Bounds != bounds)
+            dashboard.Bounds = bounds;
+    }
+
+    private void AddEnvironmentStatus(TableLayoutPanel row, int column, string title, Label status)
+    {
+        var box = Stack();
+        box.Dock = DockStyle.Fill;
+        var caption = Caption(title, 10, Ink, FontStyle.Bold);
+        status.TextAlign = ContentAlignment.MiddleCenter;
+        Add(box, caption, bottom: 2);
+        Add(box, status);
+        row.Controls.Add(box, column, 0);
     }
 
     private async Task TestConnectionsAsync()
     {
+        if (testingConnections)
+            return;
+        testingConnections = true;
         retest.Enabled = false;
+        RefreshStatus();
         SetStatus(networkStatus, "測試中…");
         foreach (var timing in timings)
             SetStatus(timing, "測試中…");
@@ -222,6 +247,26 @@ internal sealed partial class LauncherForm
         if (cancellation.IsCancellationRequested)
             return;
 
+        int fastest = FastestRoute(results);
+        if (fastest >= 0)
+            entranceChoices[fastest].Checked = true;
+        for (int i = 0; i < results.Length; i++)
+        {
+            var result = results[i];
+            string label = result.Milliseconds is long elapsed
+                ? $"{elapsed} ms" + (i == fastest ? "  最低延遲" : "")
+                : result.Error;
+            SetStatus(timings[i], label, i == fastest);
+        }
+        int reachable = results.Count(result => result.Milliseconds.HasValue);
+        SetStatus(networkStatus, reachable > 0 ? $"●  {reachable}/{results.Length} 個入口可連線" : "入口皆未連通", reachable > 0);
+        retest.Enabled = true;
+        testingConnections = false;
+        RefreshStatus();
+    }
+
+    private static int FastestRoute((long? Milliseconds, string Error)[] results)
+    {
         int fastest = -1;
         for (int i = 0; i < results.Length; i++)
         {
@@ -229,17 +274,7 @@ internal sealed partial class LauncherForm
                 && (fastest < 0 || elapsed < results[fastest].Milliseconds))
                 fastest = i;
         }
-        for (int i = 0; i < results.Length; i++)
-        {
-            var result = results[i];
-            string label = result.Milliseconds is long elapsed
-                ? $"{elapsed} ms" + (i == fastest ? "  推薦" : "")
-                : result.Error;
-            SetStatus(timings[i], label, i == fastest);
-        }
-        int reachable = results.Count(result => result.Milliseconds.HasValue);
-        SetStatus(networkStatus, reachable > 0 ? $"●  {reachable}/{results.Length} 個入口可連線" : "入口皆未連通", reachable > 0);
-        retest.Enabled = true;
+        return fastest;
     }
 
     private static async Task<(long? Milliseconds, string Error)> MeasureConnectionAsync(
@@ -265,16 +300,6 @@ internal sealed partial class LauncherForm
         Margin = Padding.Empty,
     };
 
-    private static TableLayoutPanel Surface()
-    {
-        var panel = new RoundedPanel
-        {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1, Margin = Padding.Empty,
-        };
-        return panel;
-    }
-
     private static TableLayoutPanel Grid()
     {
         var table = Stack();
@@ -282,17 +307,6 @@ internal sealed partial class LauncherForm
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
         return table;
-    }
-
-    private TableLayoutPanel Card(string title)
-    {
-        var card = Surface();
-        card.BackColor = Color.White;
-        card.Padding = new Padding(16, 12, 16, 11);
-        var heading = Caption(title, 12, Cyan, FontStyle.Bold);
-        heading.TextAlign = ContentAlignment.MiddleLeft;
-        Add(card, heading, bottom: 7);
-        return card;
     }
 
     private static void Add(TableLayoutPanel parent, Control control, int bottom = 0,
@@ -361,8 +375,27 @@ internal sealed partial class LauncherForm
         button.UseVisualStyleBackColor = false;
     }
 
-    private sealed class RoundedPanel : TableLayoutPanel
+    private sealed class DashboardPanel : Panel
     {
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (Parent is not Form window || window.BackgroundImage is not Image backdrop)
+            {
+                base.OnPaintBackground(e);
+                return;
+            }
+
+            e.Graphics.DrawImage(backdrop, new Rectangle(-Left, -Top, window.ClientSize.Width, window.ClientSize.Height));
+            using var tint = new SolidBrush(Color.FromArgb(213, BackColor));
+            e.Graphics.FillRectangle(tint, ClientRectangle);
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            Invalidate(invalidateChildren: true);
+        }
+
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);

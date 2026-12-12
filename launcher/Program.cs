@@ -75,10 +75,11 @@ internal sealed partial class LauncherForm : Form
         browserInstall.Enabled = downloadingBrowser
             ? browserDownload?.IsCancellationRequested == false
             : !busy;
-        play.Enabled = !busy;
+        play.Enabled = !busy && !testingConnections;
         play.Text = installingBrowser ? "正在安裝遊戲瀏覽器…" :
             configuring ? "正在設定 Flash…" :
-            downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" : "▶  開始遊戲";
+            downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" :
+            testingConnections ? "正在測試線路…" : "▶  開始遊戲";
         firstRunHint.Visible = !ready && !busy;
         openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
         installedBrowserPath.Text = found ? browser : "尚未找到";
@@ -117,7 +118,7 @@ internal sealed partial class LauncherForm : Form
 
     private async Task StartGameAsync()
     {
-        if (preparingGame || installingBrowser || configuring || downloadingBrowser)
+        if (preparingGame || installingBrowser || configuring || downloadingBrowser || testingConnections)
             return;
         int selection = Array.FindIndex(entranceChoices, choice => choice.Checked);
         string url = Entrances[Math.Max(0, selection)].Url;
@@ -133,7 +134,7 @@ internal sealed partial class LauncherForm : Form
         preparingGame = true;
         settingsPanel.Show();
         RefreshStatus();
-        ScrollControlIntoView(setupHint);
+        dashboard.ScrollControlIntoView(setupHint);
         try
         {
             if (browser is null)

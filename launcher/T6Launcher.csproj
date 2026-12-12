@@ -6,13 +6,12 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>第六大陸玩家啟動器</Product>
     <ApplicationIcon>Assets/T6.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets/Logo.png" LogicalName="T6Launcher.Logo.png" />
-    <EmbeddedResource Include="Assets/Hero.jpg" LogicalName="T6Launcher.Hero.jpg" />
+    <EmbeddedResource Include="Assets/Backdrop.jpg" LogicalName="T6Launcher.Backdrop.jpg" />
     <EmbeddedResource Include="Assets/T6.ico" LogicalName="T6Launcher.T6.ico" />
   </ItemGroup>
 </Project>

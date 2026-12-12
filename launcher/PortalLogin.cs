@@ -6,11 +6,14 @@ internal static class PortalLogin
 {
     private const string ExtensionId = "mnbblpnplnhggaipmgfkeeodiccmhpao";
 
-    internal static string StartPage(int route) => $"chrome-extension://{ExtensionId}/Start.html?line={route}";
+    internal const string ExtensionOrigin = "chrome-extension://" + ExtensionId;
+
+    internal static string StartPage(int route, string handoff) =>
+        $"{ExtensionOrigin}/Start.html?line={route}#{Uri.EscapeDataString(handoff)}";
 
     internal static string PrepareExtension(IReadOnlyList<string> routes)
     {
-        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-1");
+        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-2");
         Directory.CreateDirectory(destination);
         var assembly = typeof(PortalLogin).Assembly;
         foreach (string name in new[] { "Manifest.json", "Background.js", "PortalPage.js", "Start.html", "Start.js" })

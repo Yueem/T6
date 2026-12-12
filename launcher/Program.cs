@@ -171,7 +171,7 @@ internal sealed partial class LauncherForm : Form
     {
         try
         {
-            string profile = Path.Combine(GameSetup.DataPath, "BrowserProfile");
+            string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV2");
             Directory.CreateDirectory(profile);
             var start = new ProcessStartInfo(selectedBrowser)
             {
@@ -187,9 +187,22 @@ internal sealed partial class LauncherForm : Form
                 string extension = PortalLogin.PrepareExtension(Entrances.Select(entry => entry.Url).ToArray());
                 start.ArgumentList.Add("--load-extension=" + extension);
                 if (!direct)
-                    destination = PortalLogin.StartPage(route);
+                {
+                    using var login = new LoginDialog(Entrances[route].Name);
+                    if (login.ShowDialog(this) != DialogResult.OK)
+                        return;
+                    try
+                    {
+                        string handoff = LoginHandoff.Start(login.Account.Trim(), login.Password, formCancellation.Token);
+                        destination = PortalLogin.StartPage(route, handoff);
+                    }
+                    finally
+                    {
+                        login.ClearPassword();
+                    }
+                }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
             {
                 if (!direct)
                     MessageBox.Show(this, "無法準備網站登入。將開啟所選線路，請在遊戲內手動登入。", Text,

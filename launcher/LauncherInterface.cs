@@ -142,7 +142,7 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "按「開始遊戲」後請在網站登入。網站無法完成登入時，啟動器會開啟選中的線路，也可以手動按「直接進入遊戲」。\n\n"
+            "按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以手動按「直接進入遊戲」。\n\n"
             + "遊戲卡頓：按「重新測試」會選擇目前延遲最低的入口，也可以手動切換。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);

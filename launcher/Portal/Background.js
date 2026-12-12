@@ -22,7 +22,7 @@ function finish(tabId, useFallback) {
 }
 
 function completeMemberPage(tabId, flow) {
-    if (flow.memberResponse && flow.memberDocument) finish(tabId, false);
+    if (flow.memberResponse && flow.memberDocument && (!flow.mustSubmit || flow.didSubmit)) finish(tabId, false);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -33,23 +33,48 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === "begin" &&
         from.href.split(/[?#]/, 1)[0] === chrome.runtime.getURL("Start.html")) {
         if (!Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
-        const flow = {route: message.route, memberResponse: false, memberDocument: false};
+        const login = message.login;
+        const valid = login && typeof login.account === "string" && typeof login.password === "string"
+            && login.account.length > 0 && login.account.length <= 256
+            && login.password.length > 0 && login.password.length <= 256;
+        const flow = {
+            route: message.route, memberResponse: false, memberDocument: false,
+            mustSubmit: Boolean(message.autofill), didSubmit: false, login: valid ? login : null
+        };
         flows.set(tabId, flow);
         setStage(tabId, flow, "loading", 15000);
-        chrome.tabs.update(tabId, {url: portal + "/user/index.do"}, () => { void chrome.runtime.lastError; });
+        chrome.tabs.update(tabId, {url: portal + (flow.mustSubmit ? "/" : "/user/index.do")}, () => { void chrome.runtime.lastError; });
         return;
     }
 
     const flow = flows.get(tabId);
     if (!flow || from.origin !== portal || message.type !== "document") return;
     if (from.pathname === "/user/index.do") {
+        if (flow.mustSubmit && !flow.didSubmit) {
+            flow.login = null;
+            setStage(tabId, flow, "waiting");
+            reply({manual: true});
+            return;
+        }
         flow.memberDocument = true;
         completeMemberPage(tabId, flow);
     } else if (from.pathname === "/" || from.pathname === "/index.do") {
-        if (flow.stage === "loading") setStage(tabId, flow, "waiting");
+        if (flow.stage === "loading") {
+            setStage(tabId, flow, "waiting");
+            if (flow.mustSubmit && (!flow.login || message.loginForm !== true)) {
+                flow.login = null;
+                reply({manual: true});
+                return;
+            }
+        }
         if (flow.stage === "submitted" && message.invalid === true) {
             setStage(tabId, flow, "waiting");
             reply({retry: true});
+        } else if (flow.stage === "waiting" && flow.login && message.loginForm === true) {
+            const login = flow.login;
+            flow.login = null;
+            setStage(tabId, flow, "filling", 15000);
+            reply({login});
         }
     }
 });
@@ -59,8 +84,10 @@ chrome.webRequest.onBeforeRequest.addListener(details => {
     if (!flow) return;
     flow.memberResponse = false;
     flow.memberDocument = false;
-    if (details.method === "POST" && new URL(details.url).pathname === "/index.do")
+    if (details.method === "POST" && new URL(details.url).pathname === "/index.do") {
+        flow.didSubmit = true;
         setStage(details.tabId, flow, "submitted", 20000);
+    }
 }, portalRequests);
 
 chrome.webRequest.onHeadersReceived.addListener(details => {

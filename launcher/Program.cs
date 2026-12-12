@@ -234,7 +234,11 @@ internal sealed partial class LauncherForm : Form
         {
             ShowError("無法從 360 下載安裝程式。請重試或選擇「用瀏覽器下載」。");
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException)
+        {
+            ShowError("無法寫入啟動器所在的資料夾。請把啟動器移到「下載」等可寫入的資料夾，或選擇「用瀏覽器下載」。");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException)
         {
             ShowError("下載未完成。\n" + error.Message);
         }

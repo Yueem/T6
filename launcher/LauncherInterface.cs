@@ -21,6 +21,14 @@ internal sealed partial class LauncherForm
     {
         Text = "開啟安裝檔資料夾", AutoSize = true, LinkColor = Indigo,
     };
+    private readonly TextBox installedBrowserPath = new()
+    {
+        AccessibleName = "已安裝的瀏覽器位置，可複製", ReadOnly = true, BackColor = Color.White,
+    };
+    private readonly LinkLabel openBrowserFolder = new()
+    {
+        Text = "開啟瀏覽器資料夾", AutoSize = true, LinkColor = Indigo,
+    };
     private readonly LinkLabel setupLink = new()
     {
         Text = "第一次遊玩？開啟設定",
@@ -148,6 +156,14 @@ internal sealed partial class LauncherForm
         }, bottom: 4);
         openInstallFolder.LinkClicked += (_, _) => OpenInstallFolder();
         Add(settingsPanel, openInstallFolder, bottom: 6);
+        Add(settingsPanel, EntryLabel("已安裝的瀏覽器位置"), bottom: 3);
+        Add(settingsPanel, installedBrowserPath, bottom: 4);
+        openBrowserFolder.LinkClicked += (_, _) =>
+        {
+            if (GameSetup.IsBrowser(browser))
+                OpenFolder(Path.GetDirectoryName(browser!)!);
+        };
+        Add(settingsPanel, openBrowserFolder, bottom: 6);
         Add(settingsPanel, ButtonRow(browserInstall, detect, pick));
         Add(settingsPanel, ButtonRow(configure));
         var externalDownload = new LinkLabel { Text = "用瀏覽器下載", AutoSize = true, LinkColor = Indigo };

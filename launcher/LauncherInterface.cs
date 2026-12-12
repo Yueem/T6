@@ -1,13 +1,17 @@
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 
 namespace T6Launcher;
 
 internal sealed partial class LauncherForm
 {
-    private static readonly Color Ink = Color.FromArgb(38, 49, 74);
-    private static readonly Color Muted = Color.FromArgb(79, 95, 119);
-    private static readonly Color Green = Color.FromArgb(20, 113, 73);
-    private static readonly Color Indigo = Color.FromArgb(53, 65, 139);
+    private static readonly Color Ink = Color.FromArgb(14, 44, 76);
+    private static readonly Color Muted = Color.FromArgb(54, 83, 113);
+    private static readonly Color Green = Color.FromArgb(12, 99, 77);
+    private static readonly Color Cyan = Color.FromArgb(0, 100, 177);
+    private static readonly Color Sky = Color.FromArgb(232, 245, 255);
+    private static readonly Color Ice = Color.FromArgb(242, 249, 255);
+    private static readonly Color Pink = Color.FromArgb(169, 22, 98);
     private readonly Label browserStatus = StatusLabel();
     private readonly Label flashStatus = StatusLabel();
     private readonly Label networkStatus = StatusLabel();
@@ -19,7 +23,7 @@ internal sealed partial class LauncherForm
     };
     private readonly LinkLabel openInstallFolder = new()
     {
-        Text = "開啟安裝檔資料夾", AutoSize = true, LinkColor = Indigo,
+        Text = "開啟安裝檔資料夾", AutoSize = true, LinkColor = Cyan,
     };
     private readonly TextBox installedBrowserPath = new()
     {
@@ -27,7 +31,7 @@ internal sealed partial class LauncherForm
     };
     private readonly LinkLabel openBrowserFolder = new()
     {
-        Text = "開啟瀏覽器資料夾", AutoSize = true, LinkColor = Indigo,
+        Text = "開啟瀏覽器資料夾", AutoSize = true, LinkColor = Cyan,
     };
     private readonly Label firstRunHint = new()
     {
@@ -62,13 +66,13 @@ internal sealed partial class LauncherForm
         Font = new Font("Microsoft JhengHei UI", 10F);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(520, 700);
-        MinimumSize = new Size(500, 480);
-        BackColor = Color.FromArgb(238, 242, 252);
+        ClientSize = new Size(560, 720);
+        MinimumSize = new Size(480, 440);
+        BackColor = Sky;
         ForeColor = Ink;
         AutoScroll = true;
 
-        content.Padding = new Padding(40, 20, 40, 20);
+        content.Padding = new Padding(22, 16, 22, 16);
         Controls.Add(content);
         using var logoStream = assembly.GetManifestResourceStream("T6Launcher.Logo.png")!;
         using var sourceLogo = Image.FromStream(logoStream);
@@ -77,15 +81,23 @@ internal sealed partial class LauncherForm
         {
             AccessibleName = "第六大陸標誌",
             Image = logoImage,
+            BackColor = Color.Transparent,
             SizeMode = PictureBoxSizeMode.Zoom,
             Height = 100,
             TabStop = false,
         };
         title.Disposed += (_, _) => logoImage.Dispose();
-        var subtitle = Caption("找回當年的那份回憶", 10, Color.FromArgb(224, 231, 255));
-        var heading = Stack();
-        heading.BackColor = Indigo;
-        heading.Padding = new Padding(10, 13, 10, 13);
+        var subtitle = Caption("找回當年的那份回憶", 10, Color.White, FontStyle.Bold);
+        subtitle.BackColor = Color.Transparent;
+        var heading = Surface();
+        heading.BackColor = Color.FromArgb(5, 71, 153);
+        using var skyStream = assembly.GetManifestResourceStream("T6Launcher.Hero.jpg")!;
+        using var sourceSky = Image.FromStream(skyStream);
+        var skyImage = new Bitmap(sourceSky);
+        heading.BackgroundImage = skyImage;
+        heading.BackgroundImageLayout = ImageLayout.Stretch;
+        heading.Disposed += (_, _) => skyImage.Dispose();
+        heading.Padding = new Padding(34, 12, 34, 15);
         Add(heading, title, bottom: 4);
         Add(heading, subtitle);
         Add(content, heading, bottom: 16);
@@ -105,22 +117,31 @@ internal sealed partial class LauncherForm
         for (int i = 0; i < Entrances.Length; i++)
         {
             var name = Entrances[i].Name;
-            entranceChoices[i] = new RadioButton { Text = name, AutoSize = true, Checked = i == 0 };
+            var choice = new RadioButton
+            {
+                Text = name, AutoSize = true, Checked = i == 0, Cursor = Cursors.Hand,
+                Padding = new Padding(8, 4, 4, 4),
+            };
+            choice.CheckedChanged += (_, _) => StyleRouteChoice(choice);
+            StyleRouteChoice(choice);
+            entranceChoices[i] = choice;
             timings[i] = StatusLabel();
             timings[i].AccessibleName = name + " HTTP 回應時間";
             SetStatus(timings[i], "待測試");
             AddPair(routeGrid, entranceChoices[i], timings[i]);
+            choice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         }
-        Add(routes, routeGrid, bottom: 4);
+        Add(routes, routeGrid, bottom: 6);
         StyleButton(retest);
         retest.Click += async (_, _) => await TestConnectionsAsync();
-        Add(routes, retest, bottom: 4, anchor: AnchorStyles.None);
-        Add(routes, Caption("毫秒數為遊戲入口的 HTTP 回應時間", 9, Muted));
+        var routeActions = Grid();
+        AddPair(routeActions, Caption("顯示 HTTP 回應時間", 9, Muted), retest);
+        Add(routes, routeActions);
         Add(content, routes, bottom: 14);
 
         StyleButton(play, primary: true);
         play.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
-        play.MinimumSize = new Size(0, 56);
+        play.MinimumSize = new Size(0, 54);
         play.Click += async (_, _) => await StartGameAsync();
         Add(content, play, bottom: 10);
         Add(content, firstRunHint, bottom: 8);
@@ -150,7 +171,7 @@ internal sealed partial class LauncherForm
         Add(content, ButtonRow(settings, repair, faq), bottom: 8, anchor: AnchorStyles.None);
 
         settingsPanel.Padding = new Padding(14, 9, 14, 9);
-        settingsPanel.BackColor = Color.White;
+        settingsPanel.BackColor = Ice;
         foreach (var button in new[] { browserInstall, configure })
             StyleButton(button);
         browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
@@ -244,6 +265,16 @@ internal sealed partial class LauncherForm
         Margin = Padding.Empty,
     };
 
+    private static TableLayoutPanel Surface()
+    {
+        var panel = new RoundedPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1, Margin = Padding.Empty,
+        };
+        return panel;
+    }
+
     private static TableLayoutPanel Grid()
     {
         var table = Stack();
@@ -255,10 +286,12 @@ internal sealed partial class LauncherForm
 
     private TableLayoutPanel Card(string title)
     {
-        var card = Stack();
+        var card = Surface();
         card.BackColor = Color.White;
-        card.Padding = new Padding(16, 10, 16, 10);
-        Add(card, Caption(title, 11, Indigo, FontStyle.Bold), bottom: 7);
+        card.Padding = new Padding(16, 12, 16, 11);
+        var heading = Caption(title, 12, Cyan, FontStyle.Bold);
+        heading.TextAlign = ContentAlignment.MiddleLeft;
+        Add(card, heading, bottom: 7);
         return card;
     }
 
@@ -288,12 +321,22 @@ internal sealed partial class LauncherForm
                 Font = new Font(Font.FontFamily, pts, style), ForeColor = color };
 
     private static Label EntryLabel(string text) => new() { Text = text, AutoSize = true };
-    private static Label StatusLabel() => new() { AutoSize = true, TextAlign = ContentAlignment.MiddleRight };
+    private static Label StatusLabel() => new()
+    {
+        AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(8, 3, 8, 3),
+    };
 
     private static void SetStatus(Label label, string text, bool positive = false)
     {
         label.Text = text;
         label.ForeColor = positive ? Green : Muted;
+        label.BackColor = positive ? Color.FromArgb(218, 248, 238) : Ice;
+    }
+
+    private static void StyleRouteChoice(RadioButton choice)
+    {
+        choice.BackColor = choice.Checked ? Color.FromArgb(219, 240, 255) : Ice;
+        choice.ForeColor = choice.Checked ? Cyan : Ink;
     }
 
     private static FlowLayoutPanel ButtonRow(params Control[] buttons)
@@ -309,9 +352,31 @@ internal sealed partial class LauncherForm
         button.MinimumSize = new Size(90, 34);
         button.Padding = new Padding(8, 1, 8, 1);
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderColor = primary ? Indigo : Color.FromArgb(191, 199, 218);
-        button.BackColor = primary ? Indigo : Color.White;
-        button.ForeColor = primary ? Color.White : Ink;
+        button.FlatAppearance.BorderColor = primary ? Pink : Color.FromArgb(178, 215, 242);
+        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(189, 30, 111) : Sky;
+        button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(141, 18, 80) : Color.FromArgb(212, 234, 252);
+        button.BackColor = primary ? Pink : Color.White;
+        button.ForeColor = primary ? Color.White : Cyan;
+        button.Cursor = Cursors.Hand;
         button.UseVisualStyleBackColor = false;
+    }
+
+    private sealed class RoundedPanel : TableLayoutPanel
+    {
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            int diameter = Math.Min(LogicalToDeviceUnits(28), Math.Min(Width, Height));
+            if (diameter < 2)
+                return;
+
+            using var outline = new GraphicsPath();
+            outline.AddArc(0, 0, diameter, diameter, 180, 90);
+            outline.AddArc(Width - diameter, 0, diameter, diameter, 270, 90);
+            outline.AddArc(Width - diameter, Height - diameter, diameter, diameter, 0, 90);
+            outline.AddArc(0, Height - diameter, diameter, diameter, 90, 90);
+            outline.CloseFigure();
+            Region = new Region(outline);
+        }
     }
 }

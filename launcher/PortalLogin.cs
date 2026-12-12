@@ -8,15 +8,12 @@ internal static class PortalLogin
 
     internal const string ExtensionOrigin = "chrome-extension://" + ExtensionId;
 
-    internal static string StartPage(int route, string handoff) =>
-        $"{ExtensionOrigin}/Start.html?line={route}#{Uri.EscapeDataString(handoff)}";
-
     internal static string PrepareExtension(IReadOnlyList<string> routes)
     {
-        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-2");
+        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-3");
         Directory.CreateDirectory(destination);
         var assembly = typeof(PortalLogin).Assembly;
-        foreach (string name in new[] { "Manifest.json", "Background.js", "PortalPage.js", "Start.html", "Start.js" })
+        foreach (string name in new[] { "Manifest.json", "Background.js", "Bootstrap.js", "PortalPage.js", "Start.html", "Start.js" })
         {
             using var resource = assembly.GetManifestResourceStream($"T6Launcher.Portal.{name}")
                 ?? throw new IOException("登入轉接檔案缺失。");

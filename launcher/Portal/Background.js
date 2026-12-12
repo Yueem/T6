@@ -25,25 +25,39 @@ function completeMemberPage(tabId, flow) {
     if (flow.memberResponse && flow.memberDocument && (!flow.mustSubmit || flow.didSubmit)) finish(tabId, false);
 }
 
+async function begin(tabId, route, endpoint) {
+    const flow = {route, memberResponse: false, memberDocument: false, mustSubmit: true, didSubmit: false};
+    flows.set(tabId, flow);
+    try {
+        const response = await fetch(endpoint, {method: "POST", cache: "no-store", redirect: "error"});
+        if (!response.ok) return;
+        const login = await response.json();
+        if (typeof login.account !== "string" || typeof login.password !== "string"
+            || login.account.length === 0 || login.account.length > 256
+            || login.password.length === 0 || login.password.length > 256) return;
+        if (flows.get(tabId) !== flow) return;
+        flow.login = login;
+    } catch (_) {
+        return; // The startup page opens the public login form automatically.
+    } finally {
+        if (!flow.login && flows.get(tabId) === flow)
+            flows.delete(tabId);
+    }
+
+    setStage(tabId, flow, "loading", 15000);
+    chrome.tabs.update(tabId, {url: portal + "/"}, () => { void chrome.runtime.lastError; });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const tabId = sender.tab && sender.tab.id;
     if (tabId === undefined || sender.frameId !== 0 || !sender.url || !message) return;
     const from = new URL(sender.url);
 
-    if (message.type === "begin" &&
-        from.href.split(/[?#]/, 1)[0] === chrome.runtime.getURL("Start.html")) {
-        if (!Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
-        const login = message.login;
-        const valid = login && typeof login.account === "string" && typeof login.password === "string"
-            && login.account.length > 0 && login.account.length <= 256
-            && login.password.length > 0 && login.password.length <= 256;
-        const flow = {
-            route: message.route, memberResponse: false, memberDocument: false,
-            mustSubmit: Boolean(message.autofill), didSubmit: false, login: valid ? login : null
-        };
-        flows.set(tabId, flow);
-        setStage(tabId, flow, "loading", 15000);
-        chrome.tabs.update(tabId, {url: portal + (flow.mustSubmit ? "/" : "/user/index.do")}, () => { void chrome.runtime.lastError; });
+    if (message.type === "bootstrap") {
+        const match = /^\/start\/([A-F0-9]{64})$/.exec(from.pathname);
+        if (from.protocol !== "http:" || from.hostname !== "127.0.0.1" || !from.port || !match
+            || !Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
+        void begin(tabId, message.route, from.origin + "/" + match[1]);
         return;
     }
 

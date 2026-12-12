@@ -4,7 +4,7 @@ internal static class LauncherGeometry
 {
     internal const int CanvasWidth = 1120;
     internal const int CanvasHeight = 700;
-    internal static readonly Rectangle Dashboard = new(615, 286, 442, 370);
+    internal static readonly Rectangle Dashboard = new(615, 282, 442, 402);
 
     internal static Rectangle Fit(Size available)
     {

@@ -15,16 +15,18 @@ internal sealed partial class LauncherForm
     private readonly Label flashStatus = LabelWith("");
     private readonly Label networkStatus = LabelWith("");
     private readonly Label setupHint = LabelWith("", ContentAlignment.MiddleLeft);
-    private readonly Label firstRunHint = LabelWith("第一次遊玩會自動準備遊戲環境。");
+    private readonly Label firstRunHint = LabelWith("");
+    private readonly TextBox loginAccount = LoginBox("帳號");
+    private readonly TextBox loginPassword = LoginBox("密碼", masked: true);
     private readonly DownloadProgressBar downloadBar = new();
-    private readonly LinkLabel openInstallFolder = Link("開啟安裝檔資料夾");
-    private readonly LinkLabel openBrowserFolder = Link("開啟瀏覽器資料夾");
+    private readonly SettingsButton openInstallFolder = new() { Text = "開啟安裝檔資料夾" };
+    private readonly SettingsButton openBrowserFolder = new() { Text = "開啟瀏覽器資料夾" };
     private readonly LinkLabel settingsBack = Link("返回主畫面");
-    private readonly LinkLabel localFlash = Link("選擇本機 Flash ZIP");
+    private readonly SettingsButton localFlash = new() { Text = "選擇本機 Flash ZIP" };
     private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
-    private readonly Button configure = new() { Text = "設定 Flash" };
-    private readonly Button detectBrowserButton = new() { Text = "重新偵測" };
-    private readonly Button browserInstall = new() { Text = "下載指定瀏覽器" };
+    private readonly SettingsButton configure = new() { Text = "設定 Flash" };
+    private readonly SettingsButton detectBrowserButton = new() { Text = "重新偵測" };
+    private readonly SettingsButton browserInstall = new(primary: true) { Text = "下載指定瀏覽器" };
     private readonly LinkLabel directPlay = Link("直接進入遊戲");
     private readonly PlayButton play = new() { Text = "▶  開始遊戲" };
     private readonly LinkLabel retest = Link("重新測試");
@@ -114,20 +116,25 @@ internal sealed partial class LauncherForm
             Place(mainPanel, choice, 20, 101 + i * 35, 402, 30, 11, FontStyle.Bold);
         }
 
-        Place(mainPanel, play, 20, 251, 402, 52, 18, FontStyle.Bold);
+        Place(mainPanel, LabelWith("帳號", ContentAlignment.MiddleLeft), 20, 240, 194, 16, 8.5f, FontStyle.Bold);
+        Place(mainPanel, LabelWith("密碼", ContentAlignment.MiddleLeft), 228, 240, 194, 16, 8.5f, FontStyle.Bold);
+        Place(mainPanel, new PathField(loginAccount), 20, 257, 194, 28, 10);
+        Place(mainPanel, new PathField(loginPassword), 228, 257, 194, 28, 10);
+        Place(mainPanel, play, 20, 296, 402, 48, 17, FontStyle.Bold);
         play.Click += async (_, _) => await StartGameAsync();
+        AcceptButton = play;
         firstRunHint.ForeColor = Muted;
         firstRunHint.TextAlign = ContentAlignment.MiddleLeft;
-        Place(mainPanel, firstRunHint, 20, 307, 256, 18, 8);
-        Place(mainPanel, directPlay, 284, 307, 138, 18, 9);
+        Place(mainPanel, firstRunHint, 20, 349, 256, 18, 8);
+        Place(mainPanel, directPlay, 284, 349, 138, 18, 9);
         directPlay.TextAlign = ContentAlignment.MiddleRight;
         directPlay.Click += async (_, _) => await StartGameAsync(direct: true);
 
         var faq = Link("常見問題");
-        Place(mainPanel, settings, 20, 332, 134, 26, 10);
-        Place(mainPanel, repair, 154, 332, 134, 26, 10);
-        Place(mainPanel, faq, 288, 332, 134, 26, 10);
-        Place(mainPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 34, 328, 374, 1);
+        Place(mainPanel, settings, 20, 371, 134, 26, 10);
+        Place(mainPanel, repair, 154, 371, 134, 26, 10);
+        Place(mainPanel, faq, 288, 371, 134, 26, 10);
+        Place(mainPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 34, 369, 374, 1);
         settings.Click += (_, _) => settingsPanel.Show();
         repair.Click += async (_, _) =>
         {
@@ -164,39 +171,29 @@ internal sealed partial class LauncherForm
         Place(settingsPanel, downloadBar, 20, 96, 402, 35);
         downloadBar.Visible = false;
 
-        Place(settingsPanel, LabelWith("安裝程式儲存位置", ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9);
+        Place(settingsPanel, LabelWith("安裝程式儲存位置", ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9, FontStyle.Bold);
         var installerPath = PathBox("安裝程式儲存位置");
         installerPath.Text = GameSetup.BrowserInstallerPath;
-        Place(settingsPanel, installerPath, 20, 156, 402, 24, 9);
+        Place(settingsPanel, new PathField(installerPath), 20, 155, 402, 28, 9);
         openInstallFolder.Click += (_, _) => OpenInstallFolder();
-        Place(settingsPanel, openInstallFolder, 20, 184, 175, 21, 9);
-        openInstallFolder.TextAlign = ContentAlignment.MiddleLeft;
+        Place(settingsPanel, openInstallFolder, 20, 186, 151, 23, 8.5f);
 
-        Place(settingsPanel, LabelWith("已安裝的瀏覽器位置", ContentAlignment.MiddleLeft), 20, 214, 402, 19, 9);
-        Place(settingsPanel, installedBrowserPath, 20, 236, 402, 24, 9);
+        Place(settingsPanel, LabelWith("已安裝的瀏覽器位置", ContentAlignment.MiddleLeft), 20, 214, 402, 19, 9, FontStyle.Bold);
+        Place(settingsPanel, new PathField(installedBrowserPath), 20, 235, 402, 28, 9);
         openBrowserFolder.Click += (_, _) =>
         {
             if (browser is not null)
                 OpenFolder(Path.GetDirectoryName(browser)!);
         };
-        Place(settingsPanel, openBrowserFolder, 20, 264, 175, 21, 9);
-        openBrowserFolder.TextAlign = ContentAlignment.MiddleLeft;
+        Place(settingsPanel, openBrowserFolder, 20, 266, 151, 23, 8.5f);
 
-        foreach (var button in new[] { browserInstall, detectBrowserButton, configure })
-        {
-            button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderColor = Color.FromArgb(161, 204, 233);
-            button.BackColor = Ice;
-            button.ForeColor = Cyan;
-            button.Cursor = Cursors.Hand;
-        }
         browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
         detectBrowserButton.Click += (_, _) => DetectBrowser();
         configure.Click += async (_, _) => await ConfigureFlashAsync();
-        Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10);
+        Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10, FontStyle.Bold);
         Place(settingsPanel, detectBrowserButton, 189, 299, 108, 36, 10);
         Place(settingsPanel, configure, 306, 299, 116, 36, 10);
-        Place(settingsPanel, localFlash, 20, 343, 158, 22, 9);
+        Place(settingsPanel, localFlash, 20, 341, 158, 24, 8.5f);
         localFlash.Click += async (_, _) =>
         {
             if (browser is null)
@@ -215,7 +212,7 @@ internal sealed partial class LauncherForm
                 await ConfigureFlashAsync(picker.FileName);
         };
         var version = Application.ProductVersion.Split('+')[0];
-        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作", ContentAlignment.MiddleRight), 195, 344, 227, 19, 8);
+        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作", ContentAlignment.MiddleRight), 195, 369, 227, 19, 8);
     }
 
     private void Place(Control parent, Control control, int x, int y, int width, int height,
@@ -337,7 +334,14 @@ internal sealed partial class LauncherForm
 
     private static TextBox PathBox(string name) => new()
     {
-        AccessibleName = name + "，可複製", ReadOnly = true, BackColor = Color.White, AutoSize = false,
+        AccessibleName = name + "，可複製", ReadOnly = true, BackColor = Ice, ForeColor = Ink,
+        BorderStyle = BorderStyle.None, AutoSize = false,
+    };
+
+    private static TextBox LoginBox(string name, bool masked = false) => new()
+    {
+        AccessibleName = name, BackColor = Ice, ForeColor = Ink, BorderStyle = BorderStyle.None,
+        AutoSize = false, MaxLength = 256, UseSystemPasswordChar = masked, PlaceholderText = "輸入" + name,
     };
 
     private static void SetStatus(Label label, string text, bool positive = false)
@@ -371,7 +375,7 @@ internal sealed partial class LauncherForm
             for (int i = 0; i < results.Length; i++)
             {
                 var result = results[i];
-                string label = result.Successes switch
+                string label = result.StoppedEarly ? "已提前結束" : result.Successes switch
                 {
                     0 => result.LastError,
                     1 => "僅 1/3 成功",
@@ -380,7 +384,7 @@ internal sealed partial class LauncherForm
                 };
                 entranceChoices[i].SetResult(label, i == recommended);
             }
-            int reliable = results.Count(result => result.Successes >= LineSampler.MinimumSuccessfulRounds);
+            int reliable = results.Count(result => !result.StoppedEarly && result.Successes >= LineSampler.MinimumSuccessfulRounds);
             SetStatus(networkStatus, reliable > 0 ? $"●  {reliable}/{results.Length} 可連線" : "沒有穩定線路", reliable > 0);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -465,6 +469,87 @@ internal sealed partial class LauncherForm
             graphics.TranslateTransform(-page.Left - control.Left, -page.Top - control.Top);
             dashboard.PaintSurface(graphics);
             graphics.Restore(saved);
+        }
+    }
+
+    private sealed class PathField : Panel
+    {
+        private readonly TextBox value;
+
+        internal PathField(TextBox textBox)
+        {
+            value = textBox;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Controls.Add(value);
+            value.GotFocus += (_, _) => Invalidate();
+            value.LostFocus += (_, _) => Invalidate();
+            value.FontChanged += (_, _) => PerformLayout();
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int padding = Math.Max(4, (int)Math.Round(Height * .37));
+            int textHeight = Math.Min(value.PreferredHeight, Height);
+            value.SetBounds(padding, (Height - textHeight) / 2,
+                Math.Max(0, Width - padding * 2), textHeight);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (Width < 2 || Height < 2)
+                return;
+            DashboardPanel.PaintBeneath(this, e.Graphics);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var bounds = Rectangle.Inflate(ClientRectangle, -1, -1);
+            using var outline = RoundedOutline(bounds, Math.Max(2, Height * 2 / 3));
+            using var fill = new SolidBrush(Ice);
+            using var edge = new Pen(value.Focused ? Cyan : Color.FromArgb(132, 188, 221),
+                value.Focused ? 1.6f : 1f);
+            e.Graphics.FillPath(fill, outline);
+            e.Graphics.DrawPath(edge, outline);
+        }
+    }
+
+    private sealed class SettingsButton : Button
+    {
+        private readonly bool primary;
+        private bool hovered;
+
+        internal SettingsButton(bool primary = false)
+        {
+            this.primary = primary;
+            FlatStyle = FlatStyle.Flat;
+            UseVisualStyleBackColor = false;
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 2 || Height < 2)
+                return;
+            DashboardPanel.PaintBeneath(this, e.Graphics);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var top = primary && Enabled ? Color.FromArgb(19, hovered ? 124 : 111, 203) : Color.FromArgb(245, 253, 255);
+            var bottom = primary && Enabled ? Color.FromArgb(4, 74, 152)
+                : hovered && Enabled ? Color.FromArgb(192, 230, 253) : Color.FromArgb(218, 240, 253);
+            var edgeColor = primary && Enabled ? Color.FromArgb(16, 85, 154) : Color.FromArgb(137, 190, 223);
+            var textColor = Enabled ? (primary ? Color.White : Ink) : Muted;
+            var area = Rectangle.Inflate(ClientRectangle, -1, -1);
+            using var shape = RoundedOutline(area, Math.Max(2, Height * 3 / 4));
+            using var fill = new LinearGradientBrush(ClientRectangle, top, bottom, LinearGradientMode.Vertical);
+            using var edge = new Pen(edgeColor);
+            e.Graphics.FillPath(fill, shape);
+            e.Graphics.DrawPath(edge, shape);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, textColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -5, -4), textColor, bottom);
         }
     }
 

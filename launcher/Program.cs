@@ -84,7 +84,7 @@ internal sealed partial class LauncherForm : Form
             configuring ? "正在設定 Flash…" :
             downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" :
             testingConnections ? "正在測試線路…" : "▶  開始遊戲";
-        firstRunHint.Visible = !ready && !busy;
+        firstRunHint.Text = ready ? "官網登入使用 HTTP" : "首次自動準備 · 官網登入使用 HTTP";
         openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
         installedBrowserPath.Text = found ? browser : "尚未找到";
         openBrowserFolder.Enabled = found;
@@ -146,6 +146,16 @@ internal sealed partial class LauncherForm : Form
     {
         if (preparingGame || installingBrowser || configuring || downloadingBrowser || testingConnections)
             return;
+        if (!direct && (loginAccount.Text.Trim().Length == 0 || loginPassword.TextLength == 0))
+        {
+            ShowError("請先在主畫面輸入帳號和密碼，或選擇「直接進入遊戲」。");
+            if (loginAccount.Text.Trim().Length == 0)
+                loginAccount.Focus();
+            else
+                loginPassword.Focus();
+            return;
+        }
+
         int selection = Array.FindIndex(entranceChoices, choice => choice.Checked);
         int route = Math.Max(0, selection);
 
@@ -196,7 +206,7 @@ internal sealed partial class LauncherForm : Form
     {
         try
         {
-            string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV2");
+            string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV3");
             Directory.CreateDirectory(profile);
             var start = new ProcessStartInfo(selectedBrowser)
             {
@@ -213,25 +223,26 @@ internal sealed partial class LauncherForm : Form
                 start.ArgumentList.Add("--load-extension=" + extension);
                 if (!direct)
                 {
-                    using var login = new LoginDialog(Entrances[route].Name);
-                    if (login.ShowDialog(this) != DialogResult.OK)
-                        return;
                     try
                     {
-                        string handoff = LoginHandoff.Start(login.Account.Trim(), login.Password, formCancellation.Token);
-                        destination = PortalLogin.StartPage(route, handoff);
+                        destination = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
+                            route, Entrances[route].Url, formCancellation.Token);
                     }
                     finally
                     {
-                        login.ClearPassword();
+                        loginPassword.Clear();
                     }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
             {
                 if (!direct)
-                    MessageBox.Show(this, "無法準備網站登入。將開啟所選線路，請在遊戲內手動登入。", Text,
+                {
+                    loginPassword.Clear();
+                    destination = LoginHandoff.PortalHome;
+                    MessageBox.Show(this, "無法準備自動登入。將開啟官網供你手動登入。", Text,
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
             }
             start.ArgumentList.Add(destination);
             Process.Start(start)?.Dispose();

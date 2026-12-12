@@ -7,7 +7,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.8</Version>
+    <Version>0.3.0</Version>
     <Product>第六大陸玩家啟動器</Product>
     <ApplicationIcon>Assets/T6.ico</ApplicationIcon>
   </PropertyGroup>

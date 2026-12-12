@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using static T6Launcher.LauncherGeometry;
@@ -332,61 +331,49 @@ internal sealed partial class LauncherForm
         testingConnections = true;
         retest.Enabled = false;
         RefreshStatus();
-        SetStatus(networkStatus, "測試中…");
         foreach (var route in entranceChoices)
             route.SetResult("測試中…", false);
 
         using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
+        client.DefaultRequestHeaders.ConnectionClose = true;
         var cancellation = formCancellation.Token;
-        var results = await Task.WhenAll(Entrances.Select(entry => MeasureConnectionAsync(client, entry.Url, cancellation)));
-        if (cancellation.IsCancellationRequested)
-            return;
-
-        int fastest = FastestRoute(results);
-        if (fastest >= 0)
-            entranceChoices[fastest].Checked = true;
-        for (int i = 0; i < results.Length; i++)
-        {
-            var result = results[i];
-            string label = result.Milliseconds is long elapsed
-                ? $"{elapsed} ms"
-                : result.Error;
-            entranceChoices[i].SetResult(label, i == fastest);
-        }
-        int reachable = results.Count(result => result.Milliseconds.HasValue);
-        SetStatus(networkStatus, reachable > 0 ? $"●  {reachable}/{results.Length} 可連線" : "入口皆未連通", reachable > 0);
-        retest.Enabled = true;
-        testingConnections = false;
-        RefreshStatus();
-    }
-
-    private static int FastestRoute((long? Milliseconds, string Error)[] results)
-    {
-        int fastest = -1;
-        for (int i = 0; i < results.Length; i++)
-        {
-            if (results[i].Milliseconds is long elapsed
-                && (fastest < 0 || elapsed < results[fastest].Milliseconds))
-                fastest = i;
-        }
-        return fastest;
-    }
-
-    private static async Task<(long? Milliseconds, string Error)> MeasureConnectionAsync(
-        HttpClient client, string url, CancellationToken cancellation)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(6));
-        var timer = Stopwatch.StartNew();
         try
         {
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            return response.IsSuccessStatusCode
-                ? (timer.ElapsedMilliseconds, "")
-                : (null, $"HTTP {(int)response.StatusCode}");
+            var results = await LineSampler.RunAsync(client, Entrances.Select(entry => entry.Url).ToArray(),
+                round => SetStatus(networkStatus, $"測試 {round}/{LineSampler.Rounds}"), cancellation);
+            cancellation.ThrowIfCancellationRequested();
+
+            int recommended = LineSampler.Choose(results);
+            if (recommended >= 0)
+                entranceChoices[recommended].Checked = true;
+            for (int i = 0; i < results.Length; i++)
+            {
+                var result = results[i];
+                string label = result.Successes switch
+                {
+                    0 => result.LastError,
+                    1 => "僅 1/3 成功",
+                    2 => $"{result.Median} ms (2/3)",
+                    _ => $"{result.Median} ms",
+                };
+                entranceChoices[i].SetResult(label, i == recommended);
+            }
+            int reliable = results.Count(result => result.Successes >= LineSampler.MinimumSuccessfulRounds);
+            SetStatus(networkStatus, reliable > 0 ? $"●  {reliable}/{results.Length} 可連線" : "沒有穩定線路", reliable > 0);
         }
-        catch (OperationCanceledException) { return (null, "逾時"); }
-        catch (HttpRequestException) { return (null, "連線失敗"); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // The window closed while a round was running.
+        }
+        finally
+        {
+            testingConnections = false;
+            if (!cancellation.IsCancellationRequested)
+            {
+                retest.Enabled = true;
+                RefreshStatus();
+            }
+        }
     }
 
     private static GraphicsPath RoundedOutline(Rectangle area, int diameter)
@@ -474,7 +461,7 @@ internal sealed partial class LauncherForm
         {
             result = text;
             fastest = isFastest;
-            AccessibleDescription = isFastest ? text + "，最低延遲" : text;
+            AccessibleDescription = isFastest ? text + "，推薦線路" : text;
             Invalidate();
         }
 
@@ -523,7 +510,7 @@ internal sealed partial class LauncherForm
                 using var badgeShape = RoundedOutline(badge, badge.Height);
                 using var blue = new SolidBrush(Cyan);
                 e.Graphics.FillPath(blue, badgeShape);
-                TextRenderer.DrawText(e.Graphics, "最低延遲", Font, badge, Color.White,
+                TextRenderer.DrawText(e.Graphics, "推薦線路", Font, badge, Color.White,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             if (Focused && ShowFocusCues)

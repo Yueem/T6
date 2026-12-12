@@ -2,37 +2,62 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace T6Launcher;
 
 internal static class LoginHandoff
 {
     internal const string PortalHome = "http://www.zhaijidi.com/";
+    private const string PortalAction = PortalHome + "index.do";
 
     internal static string Start(string account, string password, int route, string directUrl, CancellationToken cancellation)
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start(4);
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        byte[] data = JsonSerializer.SerializeToUtf8Bytes(new { account, password });
         var page = Encoding.UTF8.GetBytes($$"""
             <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-            <meta name="referrer" content="no-referrer">
-            <meta http-equiv="refresh" content="4;url={{PortalHome}}">
             <title>第六大陸啟動器</title>
             <style>body{background:#e9f7ff;color:#143d68;font:16px 'Microsoft JhengHei UI',sans-serif;margin:12vh auto;max-width:440px;padding:24px}a{color:#005b9f}</style>
             </head><body><main id="t6-login-bridge" data-route="{{route}}">
-            <h1>正在開啟第六大陸</h1><p>若瀏覽器無法代填，會開啟官網供你手動登入。</p>
-            <p><a href="{{PortalHome}}">前往官網登入</a> · <a href="{{WebUtility.HtmlEncode(directUrl)}}">直接開啟遊戲線路</a></p>
-            </main></body></html>
+            <h1>正在登入第六大陸</h1><p>瀏覽器將送出你在啟動器填寫的資料。</p>
+            <form id="t6-login-form" method="post" action="{{PortalAction}}" autocomplete="off">
+              <input type="hidden" name="game" value="">
+              <input type="hidden" name="username" value="{{WebUtility.HtmlEncode(account)}}">
+              <input type="hidden" name="password" value="{{WebUtility.HtmlEncode(password)}}">
+              <button type="submit">登入</button>
+            </form>
+            <p><a href="{{PortalHome}}">前往官網手動登入</a> · <a href="{{WebUtility.HtmlEncode(directUrl)}}">直接開啟遊戲線路</a></p>
+            </main>
+            <script nonce="{{token}}">
+            const form = document.getElementById("t6-login-form");
+            let sent = false;
+            function submitOnce(event) {
+                if (event) event.preventDefault();
+                if (sent) return;
+                sent = true;
+                form.querySelector("button").disabled = true;
+                HTMLFormElement.prototype.submit.call(form);
+                for (const input of form.querySelectorAll("input")) input.value = "";
+            }
+            form.addEventListener("submit", submitOnce);
+            setTimeout(submitOnce, 1500);
+            </script>
+            </body></html>
             """);
-        _ = ServeAsync(listener, port, token, data, page, cancellation);
+
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        try { listener.Start(4); }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(page);
+            throw;
+        }
+
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        _ = ServeAsync(listener, port, token, page, cancellation);
         return $"http://127.0.0.1:{port}/start/{token}";
     }
 
-    private static async Task ServeAsync(TcpListener listener, int port, string token, byte[] data, byte[] page,
+    private static async Task ServeAsync(TcpListener listener, int port, string token, byte[] page,
         CancellationToken cancellation)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -50,17 +75,10 @@ internal static class LoginHandoff
                     using var stream = connection.GetStream();
                     string request = await ReadHeadersAsync(stream, requestTimeout.Token).ConfigureAwait(false);
                     string[] lines = request.Split("\r\n");
-                    if (HasHeader(lines, "Host", $"127.0.0.1:{port}")
-                        && lines[0] == $"GET /start/{token} HTTP/1.1")
-                    {
-                        await WriteResponseAsync(stream, page, "text/html; charset=utf-8", "",
-                            requestTimeout.Token).ConfigureAwait(false);
-                        continue;
-                    }
-
-                    if (lines[0] != $"POST /{token} HTTP/1.1"
+                    if (lines[0] != $"GET /start/{token} HTTP/1.1"
                         || !HasHeader(lines, "Host", $"127.0.0.1:{port}")
-                        || !HasHeader(lines, "Origin", PortalLogin.ExtensionOrigin))
+                        || (lines.Any(line => line.StartsWith("Sec-Fetch-Mode:", StringComparison.OrdinalIgnoreCase))
+                            && !HasHeader(lines, "Sec-Fetch-Mode", "navigate")))
                     {
                         await stream.WriteAsync("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(),
                             requestTimeout.Token).ConfigureAwait(false);
@@ -68,9 +86,14 @@ internal static class LoginHandoff
                     }
 
                     claimed = true;
-                    await WriteResponseAsync(stream, data, "application/json",
-                        $"Access-Control-Allow-Origin: {PortalLogin.ExtensionOrigin}\r\n",
-                        requestTimeout.Token).ConfigureAwait(false);
+                    byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n"
+                        + "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"
+                        + "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
+                        + $"Content-Security-Policy: default-src 'none'; script-src 'nonce-{token}'; "
+                        + $"style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action {PortalHome.TrimEnd('/')}\r\n"
+                        + $"Content-Length: {page.Length}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(response, requestTimeout.Token).ConfigureAwait(false);
+                    await stream.WriteAsync(page, requestTimeout.Token).ConfigureAwait(false);
                     return;
                 }
                 catch (Exception error) when (error is IOException or OperationCanceledException)
@@ -82,24 +105,13 @@ internal static class LoginHandoff
         }
         catch (Exception error) when (error is SocketException or OperationCanceledException)
         {
-            // Unclaimed handoffs simply expire; the browser offers its regular login form.
+            // An unused sign-in page expires without writing credentials to disk.
         }
         finally
         {
             listener.Stop();
-            CryptographicOperations.ZeroMemory(data);
+            CryptographicOperations.ZeroMemory(page);
         }
-    }
-
-    private static async Task WriteResponseAsync(NetworkStream stream, byte[] data, string contentType,
-        string additionalHeaders, CancellationToken cancellation)
-    {
-        var response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n"
-            + $"Content-Type: {contentType}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"
-            + "X-Content-Type-Options: nosniff\r\n"
-            + $"Content-Length: {data.Length}\r\n{additionalHeaders}Connection: close\r\n\r\n");
-        await stream.WriteAsync(response, cancellation).ConfigureAwait(false);
-        await stream.WriteAsync(data, cancellation).ConfigureAwait(false);
     }
 
     private static bool HasHeader(string[] lines, string name, string value) =>

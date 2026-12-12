@@ -221,27 +221,27 @@ internal sealed partial class LauncherForm : Form
             {
                 string extension = PortalLogin.PrepareExtension(Entrances.Select(entry => entry.Url).ToArray());
                 start.ArgumentList.Add("--load-extension=" + extension);
-                if (!direct)
-                {
-                    try
-                    {
-                        destination = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
-                            route, Entrances[route].Url, formCancellation.Token);
-                    }
-                    finally
-                    {
-                        loginPassword.Clear();
-                    }
-                }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                if (!direct)
+                // The local form works even when the optional login observer cannot be prepared.
+            }
+            if (!direct)
+            {
+                try
                 {
-                    loginPassword.Clear();
+                    destination = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
+                        route, Entrances[route].Url, formCancellation.Token);
+                }
+                catch (System.Net.Sockets.SocketException)
+                {
                     destination = LoginHandoff.PortalHome;
                     MessageBox.Show(this, "無法準備自動登入。將開啟官網供你手動登入。", Text,
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                finally
+                {
+                    loginPassword.Clear();
                 }
             }
             start.ArgumentList.Add(destination);

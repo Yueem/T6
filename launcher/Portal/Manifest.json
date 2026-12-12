@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "第六大陸啟動器網站轉接",
-  "version": "3.0",
+  "version": "4.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoy6UgKPJZXqYhWLr7sjUDC3FWeu5WHZl0qhixlTtZGUqV25dftZWLvcncJas4/0LOuGmnGna1rdoIEht9TpBQUSdMaSzx3WQ766zlFiMqQV0PtMUpDHtMozLUW+Rjkghgkcx5anJ6OrKNhe8n5fsSdjgx6l1yRwqHm2LISkMZx2NkGh7snqv8ONP1Fwkp42wXHa1dLhkZmWGzxBoSs0KysRuYJiplnQNBL+HeUnBVJOLd+uAn1mOTgkf44eh1LaA+Z7nDHQTqqpS1uV4ccq3j41/WJHYOWnqOpi9wcqf1FEu9qqPLvlXq/pCSXlK9R8w0HVV9GKid4JENNeGkj7ATQIDAQAB",
   "permissions": [
     "webRequest",

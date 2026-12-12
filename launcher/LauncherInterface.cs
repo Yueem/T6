@@ -12,6 +12,15 @@ internal sealed partial class LauncherForm
     private readonly Label flashStatus = StatusLabel();
     private readonly Label networkStatus = StatusLabel();
     private readonly Label setupHint = new() { AutoSize = true, MaximumSize = new Size(450, 0) };
+    private readonly ProgressBar browserDownloadBar = new()
+    {
+        AccessibleName = "瀏覽器下載進度", Minimum = 0, Maximum = 100,
+        Height = 15, MarqueeAnimationSpeed = 30,
+    };
+    private readonly LinkLabel openInstallFolder = new()
+    {
+        Text = "開啟安裝檔資料夾", AutoSize = true, LinkColor = Indigo,
+    };
     private readonly LinkLabel setupLink = new()
     {
         Text = "第一次遊玩？開啟設定",
@@ -127,8 +136,23 @@ internal sealed partial class LauncherForm
         detect.Click += (_, _) => DetectBrowser();
         pick.Click += (_, _) => PickBrowser();
         Add(settingsPanel, setupHint, bottom: 4);
+        Add(settingsPanel, browserDownloadBar, bottom: 8);
+        browserDownloadBar.Visible = false;
+        Add(settingsPanel, EntryLabel("安裝程式儲存位置"), bottom: 3);
+        Add(settingsPanel, new TextBox
+        {
+            Text = GameSetup.BrowserInstallerPath,
+            AccessibleName = "安裝程式儲存位置，可複製",
+            ReadOnly = true,
+            BackColor = Color.White,
+        }, bottom: 4);
+        openInstallFolder.LinkClicked += (_, _) => OpenInstallFolder();
+        Add(settingsPanel, openInstallFolder, bottom: 6);
         Add(settingsPanel, ButtonRow(browserInstall, detect, pick));
         Add(settingsPanel, ButtonRow(configure));
+        var externalDownload = new LinkLabel { Text = "用瀏覽器下載", AutoSize = true, LinkColor = Indigo };
+        externalDownload.LinkClicked += (_, _) => OpenBrowserDownload();
+        Add(settingsPanel, externalDownload);
         Add(content, settingsPanel, bottom: 10);
         settingsPanel.Visible = false;
 

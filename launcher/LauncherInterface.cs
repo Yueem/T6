@@ -1,62 +1,58 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using static T6Launcher.LauncherGeometry;
 
 namespace T6Launcher;
 
 internal sealed partial class LauncherForm
 {
     private static readonly Color Ink = Color.FromArgb(14, 44, 76);
-    private static readonly Color Muted = Color.FromArgb(54, 83, 113);
-    private static readonly Color Green = Color.FromArgb(12, 99, 77);
-    private static readonly Color Cyan = Color.FromArgb(0, 100, 177);
-    private static readonly Color Sky = Color.FromArgb(232, 245, 255);
-    private static readonly Color Ice = Color.FromArgb(242, 249, 255);
-    private static readonly Color Pink = Color.FromArgb(169, 22, 98);
-    private readonly Label browserStatus = StatusLabel();
-    private readonly Label flashStatus = StatusLabel();
-    private readonly Label networkStatus = StatusLabel();
-    private readonly Label setupHint = new() { AutoSize = true, MaximumSize = new Size(450, 0) };
+    private static readonly Color Muted = Color.FromArgb(52, 81, 112);
+    private static readonly Color Cyan = Color.FromArgb(0, 92, 174);
+    private static readonly Color Green = Color.FromArgb(11, 105, 74);
+    private static readonly Color Ice = Color.FromArgb(235, 249, 255);
+    private readonly Label browserStatus = LabelWith("");
+    private readonly Label flashStatus = LabelWith("");
+    private readonly Label networkStatus = LabelWith("");
+    private readonly Label setupHint = LabelWith("", ContentAlignment.MiddleLeft);
+    private readonly Label firstRunHint = LabelWith("第一次遊玩會自動準備遊戲環境。");
     private readonly ProgressBar browserDownloadBar = new()
     {
-        AccessibleName = "瀏覽器下載進度", Minimum = 0, Maximum = 100,
-        Height = 15, MarqueeAnimationSpeed = 30,
+        AccessibleName = "瀏覽器下載進度", Maximum = 100, MarqueeAnimationSpeed = 30,
     };
-    private readonly LinkLabel openInstallFolder = new()
-    {
-        Text = "開啟安裝檔資料夾", AutoSize = true, LinkColor = Cyan,
-    };
-    private readonly TextBox installedBrowserPath = new()
-    {
-        AccessibleName = "已安裝的瀏覽器位置，可複製", ReadOnly = true, BackColor = Color.White,
-    };
-    private readonly LinkLabel openBrowserFolder = new()
-    {
-        Text = "開啟瀏覽器資料夾", AutoSize = true, LinkColor = Cyan,
-    };
-    private readonly Label firstRunHint = new()
-    {
-        Text = "第一次遊玩會自動準備遊戲環境。",
-        AutoSize = true,
-        TextAlign = ContentAlignment.MiddleCenter,
-        ForeColor = Muted,
-    };
+    private readonly LinkLabel openInstallFolder = Link("開啟安裝檔資料夾");
+    private readonly LinkLabel openBrowserFolder = Link("開啟瀏覽器資料夾");
+    private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
     private readonly Button configure = new() { Text = "設定 Flash" };
     private readonly Button browserInstall = new() { Text = "下載指定瀏覽器" };
-    private readonly Button play = new() { Text = "▶  開始遊戲" };
-    private readonly Button retest = new() { Text = "重新測試連線" };
-    private readonly Button settings = new() { Text = "設定" };
-    private readonly Button repair = new() { Text = "修復遊戲" };
-    private readonly RadioButton[] entranceChoices = new RadioButton[Entrances.Length];
-    private readonly Label[] timings = new Label[Entrances.Length];
-    private readonly TableLayoutPanel content = Stack();
-    private readonly TableLayoutPanel settingsPanel = Stack();
-    private readonly DashboardPanel dashboard = new() { AutoScroll = true };
+    private readonly PlayButton play = new() { Text = "▶  開始遊戲" };
+    private readonly LinkLabel retest = Link("重新測試");
+    private readonly LinkLabel settings = Link("設定");
+    private readonly LinkLabel repair = Link("修復遊戲");
+    private readonly RouteChoice[] entranceChoices = new RouteChoice[Entrances.Length];
+    private readonly DashboardPanel dashboard = new();
+    private readonly Panel mainPanel = new() { BackColor = Color.Transparent };
+    private readonly Panel settingsPanel = new() { BackColor = Color.Transparent };
+    private readonly List<(Control Control, Rectangle Bounds, float Points, FontStyle Style)> placed = [];
+    private readonly Dictionary<(float Points, FontStyle Style), Font> scaledFonts = [];
+    private double fontScale;
+    private double currentScale = 1;
+    private Rectangle viewport;
+    private bool useRoundedRegion;
     private bool testingConnections;
     private readonly CancellationTokenSource formCancellation = new();
 
     private void BuildInterface()
     {
         Text = "第六大陸啟動器";
+        AutoScaleMode = AutoScaleMode.None;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.FromArgb(7, 77, 146);
+        ForeColor = Ink;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+
         var assembly = typeof(LauncherForm).Assembly;
         using (var iconStream = assembly.GetManifestResourceStream("T6Launcher.T6.ico")!)
         using (var sourceIcon = new Icon(iconStream))
@@ -65,87 +61,76 @@ internal sealed partial class LauncherForm
             Icon = windowIcon;
             Disposed += (_, _) => windowIcon.Dispose();
         }
-        Font = new Font("Microsoft JhengHei UI", 10F);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1120, 700);
-        MinimumSize = new Size(915, 565);
-        BackColor = Color.FromArgb(12, 117, 207);
-        ForeColor = Ink;
-        DoubleBuffered = true;
-
         using var backdropStream = assembly.GetManifestResourceStream("T6Launcher.Backdrop.jpg")!;
         using var sourceBackdrop = Image.FromStream(backdropStream);
-        var backdrop = new Bitmap(sourceBackdrop);
-        BackgroundImage = backdrop;
-        BackgroundImageLayout = ImageLayout.Stretch;
-        Disposed += (_, _) => backdrop.Dispose();
+        BackgroundImage = new Bitmap(sourceBackdrop);
+        Disposed += (_, _) =>
+        {
+            BackgroundImage?.Dispose();
+            foreach (var font in scaledFonts.Values)
+                font.Dispose();
+        };
 
-        dashboard.BackColor = Color.FromArgb(220, 242, 255);
-        content.BackColor = Color.Transparent;
-        content.Padding = new Padding(17, 12, 17, 10);
-        dashboard.Controls.Add(content);
+        var workingArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int dpi = DeviceDpi;
+        int desiredWidth = Math.Min(CanvasWidth * dpi / 96, Math.Max(1, workingArea.Width - 48));
+        int desiredHeight = Math.Min(CanvasHeight * dpi / 96, Math.Max(1, workingArea.Height - 92));
+        ClientSize = Fit(new Size(desiredWidth, desiredHeight)).Size;
+        MinimumSize = SizeFromClientSize(new Size(720, 450));
+        Location = new Point(workingArea.Left + (workingArea.Width - Width) / 2,
+            workingArea.Top + (workingArea.Height - Height) / 2);
+
+        dashboard.Controls.Add(mainPanel);
+        dashboard.Controls.Add(settingsPanel);
         Controls.Add(dashboard);
+        settingsPanel.Visible = false;
+        settingsPanel.VisibleChanged += (_, _) => mainPanel.Visible = !settingsPanel.Visible;
+        BuildMainPanel();
+        BuildSettingsPanel();
 
-        var environment = Stack();
-        environment.ColumnCount = 3;
-        for (int column = 0; column < 3; column++)
-            environment.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        ClientSizeChanged += (_, _) => PositionDashboard();
+        DpiChanged += (_, _) => BeginInvoke(PositionDashboard);
+        PositionDashboard();
+    }
 
-        AddEnvironmentStatus(environment, 0, "瀏覽器", browserStatus);
-        AddEnvironmentStatus(environment, 1, "Flash", flashStatus);
-        AddEnvironmentStatus(environment, 2, "網路", networkStatus);
+    private void BuildMainPanel()
+    {
+        AddEnvironmentStatus(18, "瀏覽器", browserStatus);
+        AddEnvironmentStatus(157, "Flash", flashStatus);
+        AddEnvironmentStatus(296, "網路", networkStatus);
         SetStatus(networkStatus, "待測試");
-        Add(content, environment, bottom: 8);
+        Place(mainPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 20, 58, 402, 1);
 
-        var routes = Stack();
-        var routeHeading = Grid();
-        var routeTitle = Caption("選擇遊戲線路", 12, Ink, FontStyle.Bold);
-        routeTitle.TextAlign = ContentAlignment.MiddleLeft;
-        StyleButton(retest);
-        retest.Text = "重新測試";
+        Place(mainPanel, LabelWith("選擇遊戲線路", ContentAlignment.MiddleLeft), 20, 64, 250, 32, 14, FontStyle.Bold);
+        Place(mainPanel, retest, 322, 65, 100, 30, 10, FontStyle.Bold);
+        retest.TextAlign = ContentAlignment.MiddleRight;
         retest.Click += async (_, _) => await TestConnectionsAsync();
-        AddPair(routeHeading, routeTitle, retest);
-        Add(routes, routeHeading, bottom: 4);
-        var routeGrid = Grid();
         for (int i = 0; i < Entrances.Length; i++)
         {
-            var name = Entrances[i].Name;
-            var choice = new RadioButton
-            {
-                Text = name, AutoSize = true, Checked = i == 0, Cursor = Cursors.Hand,
-                Padding = new Padding(8, 4, 4, 4),
-            };
-            choice.CheckedChanged += (_, _) => StyleRouteChoice(choice);
-            StyleRouteChoice(choice);
+            var choice = new RouteChoice { Text = Entrances[i].Name, Cursor = Cursors.Hand, Checked = i == 0 };
+            choice.SetResult("待測試", false);
             entranceChoices[i] = choice;
-            timings[i] = StatusLabel();
-            timings[i].AccessibleName = name + " HTTP 回應時間";
-            SetStatus(timings[i], "待測試");
-            AddPair(routeGrid, entranceChoices[i], timings[i]);
-            choice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            Place(mainPanel, choice, 20, 101 + i * 35, 402, 30, 11, FontStyle.Bold);
         }
-        Add(routes, routeGrid, bottom: 3);
-        Add(content, routes, bottom: 7);
 
-        StyleButton(play, primary: true);
-        play.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
-        play.MinimumSize = new Size(0, 48);
+        Place(mainPanel, play, 20, 251, 402, 52, 18, FontStyle.Bold);
         play.Click += async (_, _) => await StartGameAsync();
-        Add(content, play, bottom: 10);
-        Add(content, firstRunHint, bottom: 8);
+        firstRunHint.ForeColor = Muted;
+        Place(mainPanel, firstRunHint, 20, 307, 402, 18, 8);
 
-        var faq = new Button { Text = "常見問題" };
-        foreach (var button in new[] { settings, repair, faq })
-            StyleButton(button);
-        settings.Click += (_, _) => settingsPanel.Visible = !settingsPanel.Visible;
+        var faq = Link("常見問題");
+        Place(mainPanel, settings, 20, 332, 134, 26, 10);
+        Place(mainPanel, repair, 154, 332, 134, 26, 10);
+        Place(mainPanel, faq, 288, 332, 134, 26, 10);
+        Place(mainPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 34, 328, 374, 1);
+        settings.Click += (_, _) => settingsPanel.Show();
         repair.Click += async (_, _) =>
         {
             DetectBrowser();
             settingsPanel.Show();
             if (browser is null)
                 return;
-            if (GameSetup.FlashReady(browser!))
+            if (GameSetup.FlashReady(browser))
             {
                 MessageBox.Show(this, "瀏覽器與 Flash 已通過檢查。", Text);
                 return;
@@ -153,81 +138,191 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "第一次玩：選擇線路並按「開始遊戲」。瀏覽器會安裝到啟動器旁的 Browser 資料夾。\n\n"
-            + "遊戲卡頓：按「重新測試連線」，再手動選擇其他入口。\n\n"
+            "第一次玩：按「開始遊戲」會自動準備瀏覽器與 Flash。\n\n"
+            + "遊戲卡頓：按「重新測試」會選擇目前延遲最低的入口，也可以手動切換。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        Add(content, ButtonRow(settings, repair, faq), bottom: 8, anchor: AnchorStyles.None);
+    }
 
-        settingsPanel.Padding = new Padding(14, 9, 14, 9);
-        settingsPanel.BackColor = Ice;
-        foreach (var button in new[] { browserInstall, configure })
-            StyleButton(button);
-        browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
-        configure.Click += async (_, _) => await ConfigureFlashAsync();
-        var detect = new Button { Text = "重新偵測" };
-        StyleButton(detect);
-        detect.Click += (_, _) => DetectBrowser();
-        Add(settingsPanel, setupHint, bottom: 4);
-        Add(settingsPanel, browserDownloadBar, bottom: 8);
+    private void AddEnvironmentStatus(int x, string title, Label status)
+    {
+        Place(mainPanel, LabelWith(title), x, 10, 128, 22, 11, FontStyle.Bold);
+        Place(mainPanel, status, x, 33, 128, 19, 8.5f);
+    }
+
+    private void BuildSettingsPanel()
+    {
+        Place(settingsPanel, LabelWith("遊戲環境設定", ContentAlignment.MiddleLeft), 20, 15, 255, 32, 14, FontStyle.Bold);
+        var back = Link("返回主畫面");
+        Place(settingsPanel, back, 305, 15, 116, 32, 10);
+        back.Click += (_, _) => settingsPanel.Hide();
+        Place(settingsPanel, setupHint, 20, 53, 402, 55, 10);
+        Place(settingsPanel, browserDownloadBar, 20, 111, 402, 14);
         browserDownloadBar.Visible = false;
-        Add(settingsPanel, EntryLabel("安裝程式儲存位置"), bottom: 3);
-        Add(settingsPanel, new TextBox
-        {
-            Text = GameSetup.BrowserInstallerPath,
-            AccessibleName = "安裝程式儲存位置，可複製",
-            ReadOnly = true,
-            BackColor = Color.White,
-        }, bottom: 4);
-        openInstallFolder.LinkClicked += (_, _) => OpenInstallFolder();
-        Add(settingsPanel, openInstallFolder, bottom: 6);
-        Add(settingsPanel, EntryLabel("已安裝的瀏覽器位置"), bottom: 3);
-        Add(settingsPanel, installedBrowserPath, bottom: 4);
-        openBrowserFolder.LinkClicked += (_, _) =>
+
+        Place(settingsPanel, LabelWith("安裝程式儲存位置", ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9);
+        var installerPath = PathBox("安裝程式儲存位置");
+        installerPath.Text = GameSetup.BrowserInstallerPath;
+        Place(settingsPanel, installerPath, 20, 156, 402, 24, 9);
+        openInstallFolder.Click += (_, _) => OpenInstallFolder();
+        Place(settingsPanel, openInstallFolder, 20, 184, 175, 21, 9);
+        openInstallFolder.TextAlign = ContentAlignment.MiddleLeft;
+
+        Place(settingsPanel, LabelWith("已安裝的瀏覽器位置", ContentAlignment.MiddleLeft), 20, 214, 402, 19, 9);
+        Place(settingsPanel, installedBrowserPath, 20, 236, 402, 24, 9);
+        openBrowserFolder.Click += (_, _) =>
         {
             if (browser is not null)
-                OpenFolder(Path.GetDirectoryName(browser!)!);
+                OpenFolder(Path.GetDirectoryName(browser)!);
         };
-        Add(settingsPanel, openBrowserFolder, bottom: 6);
-        Add(settingsPanel, ButtonRow(browserInstall, detect));
-        Add(settingsPanel, ButtonRow(configure));
-        Add(content, settingsPanel, bottom: 10);
-        settingsPanel.Visible = false;
+        Place(settingsPanel, openBrowserFolder, 20, 264, 175, 21, 9);
+        openBrowserFolder.TextAlign = ContentAlignment.MiddleLeft;
 
+        var detect = new Button { Text = "重新偵測" };
+        foreach (var button in new[] { browserInstall, detect, configure })
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderColor = Color.FromArgb(161, 204, 233);
+            button.BackColor = Ice;
+            button.ForeColor = Cyan;
+            button.Cursor = Cursors.Hand;
+        }
+        browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
+        detect.Click += (_, _) => DetectBrowser();
+        configure.Click += async (_, _) => await ConfigureFlashAsync();
+        Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10);
+        Place(settingsPanel, detect, 189, 299, 108, 36, 10);
+        Place(settingsPanel, configure, 306, 299, 116, 36, 10);
         var version = Application.ProductVersion.Split('+')[0];
-        Add(content, Caption($"v{version}   ·   非官方玩家製作", 8, Muted));
+        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作"), 20, 344, 402, 19, 8);
+    }
 
-        ClientSizeChanged += (_, _) => PositionDashboard();
-        content.SizeChanged += (_, _) => PositionDashboard();
-        PositionDashboard();
+    private void Place(Control parent, Control control, int x, int y, int width, int height,
+        float points = 10, FontStyle style = FontStyle.Regular)
+    {
+        parent.Controls.Add(control);
+        placed.Add((control, new Rectangle(x, y, width, height), points, style));
     }
 
     private void PositionDashboard()
     {
-        int padding = LogicalToDeviceUnits(22);
-        int width = Math.Min(ClientSize.Width - padding * 2,
-            Math.Clamp((int)(ClientSize.Width * .40), LogicalToDeviceUnits(360), LogicalToDeviceUnits(560)));
-        int maxHeight = Math.Max(1, ClientSize.Height - padding * 2);
-        if (width < 1)
+        viewport = Fit(ClientSize);
+        if (viewport.Width < 1)
             return;
 
-        // Keep the panel attached to the lower right. The settings content scrolls on shorter screens.
-        int height = Math.Clamp(content.Height, 1, maxHeight);
-        var bounds = new Rectangle(ClientSize.Width - padding - width,
-            ClientSize.Height - padding - height, width, height);
-        if (dashboard.Bounds != bounds)
-            dashboard.Bounds = bounds;
+        currentScale = Math.Min((double)viewport.Width / CanvasWidth, (double)viewport.Height / CanvasHeight);
+        var bounds = ScaleBounds(Dashboard, currentScale);
+        bounds.Offset(viewport.Location);
+        var newFontScale = currentScale * 96 / DeviceDpi;
+        var previousFonts = newFontScale == fontScale ? [] : scaledFonts.Values.ToArray();
+        if (newFontScale != fontScale)
+        {
+            scaledFonts.Clear();
+            fontScale = newFontScale;
+        }
+
+        dashboard.SuspendLayout();
+        mainPanel.SuspendLayout();
+        settingsPanel.SuspendLayout();
+        dashboard.Bounds = bounds;
+        SetRoundedRegion(dashboard, Math.Max(2, (int)Math.Round(34 * currentScale)));
+        mainPanel.Bounds = dashboard.ClientRectangle;
+        settingsPanel.Bounds = dashboard.ClientRectangle;
+
+        foreach (var (control, originalBounds, points, style) in placed)
+        {
+            var key = (points, style);
+            if (!scaledFonts.TryGetValue(key, out var font))
+            {
+                font = new Font("Microsoft JhengHei UI", (float)(points * fontScale), style);
+                scaledFonts.Add(key, font);
+            }
+            control.Font = font;
+            control.Bounds = ScaleBounds(originalBounds, currentScale);
+        }
+
+        foreach (var font in previousFonts)
+            font.Dispose();
+        settingsPanel.ResumeLayout(false);
+        mainPanel.ResumeLayout(false);
+        dashboard.ResumeLayout(false);
+        UpdateOuterCornerRegion();
+        Invalidate(invalidateChildren: true);
     }
 
-    private void AddEnvironmentStatus(TableLayoutPanel row, int column, string title, Label status)
+    protected override void OnPaintBackground(PaintEventArgs e)
     {
-        var box = Stack();
-        box.Dock = DockStyle.Fill;
-        var caption = Caption(title, 10, Ink, FontStyle.Bold);
-        status.TextAlign = ContentAlignment.MiddleCenter;
-        Add(box, caption, bottom: 2);
-        Add(box, status);
-        row.Controls.Add(box, column, 0);
+        e.Graphics.Clear(BackColor);
+        if (BackgroundImage is not null && !viewport.IsEmpty)
+            e.Graphics.DrawImage(BackgroundImage, viewport);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int rounded = 2;
+        const int windowCornerPreference = 33;
+        useRoundedRegion = DwmSetWindowAttribute(Handle, windowCornerPreference, ref rounded, sizeof(int)) != 0;
+        UpdateOuterCornerRegion();
+    }
+
+    private void UpdateOuterCornerRegion()
+    {
+        if (!useRoundedRegion)
+            return;
+        if (WindowState != FormWindowState.Normal)
+            Region = null;
+        else if (Width > 0 && Height > 0)
+            SetRoundedRegion(this, Math.Max(2, LogicalToDeviceUnits(14)));
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        const int sizing = 0x0214;
+        if (message.Msg == sizing && message.LParam != IntPtr.Zero)
+        {
+            var rect = Marshal.PtrToStructure<WindowRect>(message.LParam);
+            var frame = new Size(Width - ClientSize.Width, Height - ClientSize.Height);
+            var proposed = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+            var result = ConstrainResize(proposed, frame, message.WParam.ToInt32());
+            rect.Left = result.Left;
+            rect.Top = result.Top;
+            rect.Right = result.Right;
+            rect.Bottom = result.Bottom;
+            Marshal.StructureToPtr(rect, message.LParam, false);
+            message.Result = new IntPtr(1);
+            return;
+        }
+        base.WndProc(ref message);
+    }
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect
+    {
+        internal int Left, Top, Right, Bottom;
+    }
+
+    private static Label LabelWith(string text, ContentAlignment align = ContentAlignment.MiddleCenter) =>
+        new() { Text = text, TextAlign = align, ForeColor = Ink, BackColor = Color.Transparent };
+
+    private static LinkLabel Link(string text) => new()
+    {
+        Text = text, TextAlign = ContentAlignment.MiddleCenter, LinkColor = Cyan,
+        BackColor = Color.Transparent, LinkBehavior = LinkBehavior.HoverUnderline, Cursor = Cursors.Hand,
+    };
+
+    private static TextBox PathBox(string name) => new()
+    {
+        AccessibleName = name + "，可複製", ReadOnly = true, BackColor = Color.White, AutoSize = false,
+    };
+
+    private static void SetStatus(Label label, string text, bool positive = false)
+    {
+        label.Text = text;
+        label.ForeColor = positive ? Green : Muted;
     }
 
     private async Task TestConnectionsAsync()
@@ -238,8 +333,8 @@ internal sealed partial class LauncherForm
         retest.Enabled = false;
         RefreshStatus();
         SetStatus(networkStatus, "測試中…");
-        foreach (var timing in timings)
-            SetStatus(timing, "測試中…");
+        foreach (var route in entranceChoices)
+            route.SetResult("測試中…", false);
 
         using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
         var cancellation = formCancellation.Token;
@@ -254,12 +349,12 @@ internal sealed partial class LauncherForm
         {
             var result = results[i];
             string label = result.Milliseconds is long elapsed
-                ? $"{elapsed} ms" + (i == fastest ? "  最低延遲" : "")
+                ? $"{elapsed} ms"
                 : result.Error;
-            SetStatus(timings[i], label, i == fastest);
+            entranceChoices[i].SetResult(label, i == fastest);
         }
         int reachable = results.Count(result => result.Milliseconds.HasValue);
-        SetStatus(networkStatus, reachable > 0 ? $"●  {reachable}/{results.Length} 個入口可連線" : "入口皆未連通", reachable > 0);
+        SetStatus(networkStatus, reachable > 0 ? $"●  {reachable}/{results.Length} 可連線" : "入口皆未連通", reachable > 0);
         retest.Enabled = true;
         testingConnections = false;
         RefreshStatus();
@@ -294,122 +389,154 @@ internal sealed partial class LauncherForm
         catch (HttpRequestException) { return (null, "連線失敗"); }
     }
 
-    private static TableLayoutPanel Stack() => new()
+    private static GraphicsPath RoundedOutline(Rectangle area, int diameter)
     {
-        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Top,
-        Margin = Padding.Empty,
-    };
-
-    private static TableLayoutPanel Grid()
-    {
-        var table = Stack();
-        table.ColumnCount = 2;
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
-        return table;
+        diameter = Math.Clamp(diameter, 1, Math.Max(1, Math.Min(area.Width, area.Height)));
+        var outline = new GraphicsPath();
+        outline.AddArc(area.Left, area.Top, diameter, diameter, 180, 90);
+        outline.AddArc(area.Right - diameter, area.Top, diameter, diameter, 270, 90);
+        outline.AddArc(area.Right - diameter, area.Bottom - diameter, diameter, diameter, 0, 90);
+        outline.AddArc(area.Left, area.Bottom - diameter, diameter, diameter, 90, 90);
+        outline.CloseFigure();
+        return outline;
     }
 
-    private static void Add(TableLayoutPanel parent, Control control, int bottom = 0,
-        AnchorStyles anchor = AnchorStyles.Left | AnchorStyles.Right)
+    private static void SetRoundedRegion(Control control, int diameter)
     {
-        control.Dock = DockStyle.None;
-        control.Anchor = anchor;
-        control.Margin = new Padding(0, 0, 0, bottom);
-        int row = parent.RowCount++;
-        parent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        parent.Controls.Add(control, 0, row);
-    }
-
-    private static void AddPair(TableLayoutPanel parent, Control left, Control right)
-    {
-        int row = parent.RowCount++;
-        parent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        left.Anchor = AnchorStyles.Left;
-        right.Anchor = AnchorStyles.Right;
-        parent.Controls.Add(left, 0, row);
-        parent.Controls.Add(right, 1, row);
-    }
-
-    private Label Caption(string text, float pts, Color color, FontStyle style = FontStyle.Regular) =>
-        new() { Text = text, AutoSize = true, TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font(Font.FontFamily, pts, style), ForeColor = color };
-
-    private static Label EntryLabel(string text) => new() { Text = text, AutoSize = true };
-    private static Label StatusLabel() => new()
-    {
-        AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(8, 3, 8, 3),
-    };
-
-    private static void SetStatus(Label label, string text, bool positive = false)
-    {
-        label.Text = text;
-        label.ForeColor = positive ? Green : Muted;
-        label.BackColor = positive ? Color.FromArgb(218, 248, 238) : Ice;
-    }
-
-    private static void StyleRouteChoice(RadioButton choice)
-    {
-        choice.BackColor = choice.Checked ? Color.FromArgb(219, 240, 255) : Ice;
-        choice.ForeColor = choice.Checked ? Cyan : Ink;
-    }
-
-    private static FlowLayoutPanel ButtonRow(params Control[] buttons)
-    {
-        var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
-        row.Controls.AddRange(buttons);
-        return row;
-    }
-
-    private static void StyleButton(Button button, bool primary = false)
-    {
-        button.AutoSize = true;
-        button.MinimumSize = new Size(90, 34);
-        button.Padding = new Padding(8, 1, 8, 1);
-        button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderColor = primary ? Pink : Color.FromArgb(178, 215, 242);
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(189, 30, 111) : Sky;
-        button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(141, 18, 80) : Color.FromArgb(212, 234, 252);
-        button.BackColor = primary ? Pink : Color.White;
-        button.ForeColor = primary ? Color.White : Cyan;
-        button.Cursor = Cursors.Hand;
-        button.UseVisualStyleBackColor = false;
+        using var outline = RoundedOutline(new Rectangle(Point.Empty, control.Size), diameter);
+        control.Region = new Region(outline);
     }
 
     private sealed class DashboardPanel : Panel
     {
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            if (Parent is not Form window || window.BackgroundImage is not Image backdrop)
+            if (Parent is not LauncherForm window || window.BackgroundImage is not Image backdrop)
             {
                 base.OnPaintBackground(e);
                 return;
             }
 
-            e.Graphics.DrawImage(backdrop, new Rectangle(-Left, -Top, window.ClientSize.Width, window.ClientSize.Height));
-            using var tint = new SolidBrush(Color.FromArgb(213, BackColor));
-            e.Graphics.FillRectangle(tint, ClientRectangle);
-        }
-
-        protected override void OnLocationChanged(EventArgs e)
-        {
-            base.OnLocationChanged(e);
-            Invalidate(invalidateChildren: true);
-        }
-
-        protected override void OnSizeChanged(EventArgs e)
-        {
-            base.OnSizeChanged(e);
-            int diameter = Math.Min(LogicalToDeviceUnits(28), Math.Min(Width, Height));
-            if (diameter < 2)
+            var art = window.viewport;
+            art.Offset(-Left, -Top);
+            e.Graphics.DrawImage(backdrop, art);
+            var area = new Rectangle(0, 0, Width, Height);
+            if (area.Width < 1 || area.Height < 1)
                 return;
 
-            using var outline = new GraphicsPath();
-            outline.AddArc(0, 0, diameter, diameter, 180, 90);
-            outline.AddArc(Width - diameter, 0, diameter, diameter, 270, 90);
-            outline.AddArc(Width - diameter, Height - diameter, diameter, diameter, 0, 90);
-            outline.AddArc(0, Height - diameter, diameter, diameter, 90, 90);
-            outline.CloseFigure();
-            Region = new Region(outline);
+            using var tint = new LinearGradientBrush(area, Color.FromArgb(234, 236, 250, 255),
+                Color.FromArgb(215, 172, 227, 250), LinearGradientMode.Vertical);
+            e.Graphics.FillRectangle(tint, area);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var outline = RoundedOutline(Rectangle.Inflate(area, -1, -1),
+                Math.Max(2, (int)Math.Round(window.currentScale * 32)));
+            using var edge = new Pen(Color.FromArgb(230, Color.White), 1.3f);
+            e.Graphics.DrawPath(edge, outline);
+        }
+    }
+
+    private sealed class RouteChoice : RadioButton
+    {
+        private string result = "";
+        private bool fastest;
+
+        internal RouteChoice()
+        {
+            BackColor = Color.Transparent;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        internal void SetResult(string text, bool isFastest)
+        {
+            result = text;
+            fastest = isFastest;
+            AccessibleDescription = isFastest ? text + "，最低延遲" : text;
+            Invalidate();
+        }
+
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            base.OnCheckedChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 2 || Height < 2)
+                return;
+            double scale = Height / 30d;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var shape = RoundedOutline(new Rectangle(0, 0, Width - 1, Height - 1), (int)(15 * scale));
+            using var fill = new LinearGradientBrush(ClientRectangle,
+                Checked ? Color.FromArgb(215, 248, 255) : Color.FromArgb(244, 253, 255),
+                Checked ? Color.FromArgb(151, 215, 249) : Color.FromArgb(225, 245, 253),
+                LinearGradientMode.Horizontal);
+            e.Graphics.FillPath(fill, shape);
+
+            int circle = Math.Max(3, (int)Math.Round(15 * scale));
+            var marker = new Rectangle((int)(12 * scale), (Height - circle) / 2, circle, circle);
+            using var dotOutline = new Pen(Checked ? Cyan : Color.FromArgb(96, 133, 159), Math.Max(1, (float)scale));
+            e.Graphics.FillEllipse(Brushes.White, marker);
+            e.Graphics.DrawEllipse(dotOutline, marker);
+            if (Checked)
+            {
+                using var blue = new SolidBrush(Cyan);
+                var dot = Rectangle.Inflate(marker, -Math.Max(2, (int)(3 * scale)), -Math.Max(2, (int)(3 * scale)));
+                e.Graphics.FillEllipse(blue, dot);
+            }
+
+            var nameBounds = ScaleBounds(new Rectangle(42, 0, 130, 30), scale);
+            TextRenderer.DrawText(e.Graphics, Text, Font, nameBounds, Ink,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            int resultWidth = (int)Math.Round(128 * scale);
+            var resultBounds = new Rectangle(Width - resultWidth - (int)(11 * scale), 0, resultWidth, Height);
+            TextRenderer.DrawText(e.Graphics, result, Font, resultBounds, Ink,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (fastest)
+            {
+                var badge = ScaleBounds(new Rectangle(175, 5, 93, 20), scale);
+                using var badgeShape = RoundedOutline(badge, badge.Height);
+                using var blue = new SolidBrush(Cyan);
+                e.Graphics.FillPath(blue, badgeShape);
+                TextRenderer.DrawText(e.Graphics, "最低延遲", Font, badge, Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -3));
+        }
+    }
+
+    private sealed class PlayButton : Button
+    {
+        internal PlayButton()
+        {
+            FlatStyle = FlatStyle.Flat;
+            UseVisualStyleBackColor = false;
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 2 || Height < 2)
+                return;
+            bool hover = ClientRectangle.Contains(PointToClient(Cursor.Position));
+            var top = Enabled ? Color.FromArgb(255, hover ? 100 : 77, 183) : Color.FromArgb(104, 144, 172);
+            var bottom = Enabled ? Color.FromArgb(199, 0, 103) : Color.FromArgb(75, 114, 146);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var shape = RoundedOutline(new Rectangle(0, 0, Width - 1, Height - 1), Math.Max(2, Height * 2 / 3));
+            using var fill = new LinearGradientBrush(ClientRectangle, top, bottom, LinearGradientMode.Vertical);
+            e.Graphics.FillPath(fill, shape);
+            using var edge = new Pen(Color.FromArgb(155, Color.White));
+            e.Graphics.DrawPath(edge, shape);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Color.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -8, -6));
         }
     }
 }

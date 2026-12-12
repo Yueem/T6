@@ -25,6 +25,7 @@ internal sealed partial class LauncherForm
     private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
     private readonly Button configure = new() { Text = "設定 Flash" };
     private readonly Button browserInstall = new() { Text = "下載指定瀏覽器" };
+    private readonly LinkLabel directPlay = Link("直接進入遊戲");
     private readonly PlayButton play = new() { Text = "▶  開始遊戲" };
     private readonly LinkLabel retest = Link("重新測試");
     private readonly LinkLabel settings = Link("設定");
@@ -115,7 +116,11 @@ internal sealed partial class LauncherForm
         Place(mainPanel, play, 20, 251, 402, 52, 18, FontStyle.Bold);
         play.Click += async (_, _) => await StartGameAsync();
         firstRunHint.ForeColor = Muted;
-        Place(mainPanel, firstRunHint, 20, 307, 402, 18, 8);
+        firstRunHint.TextAlign = ContentAlignment.MiddleLeft;
+        Place(mainPanel, firstRunHint, 20, 307, 256, 18, 8);
+        Place(mainPanel, directPlay, 284, 307, 138, 18, 9);
+        directPlay.TextAlign = ContentAlignment.MiddleRight;
+        directPlay.Click += async (_, _) => await StartGameAsync(direct: true);
 
         var faq = Link("常見問題");
         Place(mainPanel, settings, 20, 332, 134, 26, 10);
@@ -137,7 +142,7 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "第一次玩：按「開始遊戲」會自動準備瀏覽器與 Flash。\n\n"
+            "按「開始遊戲」後請在網站登入。網站無法完成登入時，啟動器會開啟選中的線路，也可以手動按「直接進入遊戲」。\n\n"
             + "遊戲卡頓：按「重新測試」會選擇目前延遲最低的入口，也可以手動切換。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);

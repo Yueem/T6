@@ -76,6 +76,7 @@ internal sealed partial class LauncherForm : Form
             ? browserDownload?.IsCancellationRequested == false
             : !busy;
         play.Enabled = !busy && !testingConnections;
+        directPlay.Enabled = play.Enabled;
         play.Text = installingBrowser ? "正在安裝遊戲瀏覽器…" :
             configuring ? "正在設定 Flash…" :
             downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" :
@@ -116,17 +117,17 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
-    private async Task StartGameAsync()
+    private async Task StartGameAsync(bool direct = false)
     {
         if (preparingGame || installingBrowser || configuring || downloadingBrowser || testingConnections)
             return;
         int selection = Array.FindIndex(entranceChoices, choice => choice.Checked);
-        string url = Entrances[Math.Max(0, selection)].Url;
+        int route = Math.Max(0, selection);
 
         DetectBrowser();
         if (browser is string readyBrowser && GameSetup.FlashReady(readyBrowser))
         {
-            OpenGame(readyBrowser, url);
+            OpenGame(readyBrowser, route, direct);
             return;
         }
 
@@ -153,7 +154,7 @@ internal sealed partial class LauncherForm : Form
             if (File.Exists(selectedBrowser) && GameSetup.FlashReady(selectedBrowser))
             {
                 settingsPanel.Visible = settingsWasVisible;
-                OpenGame(selectedBrowser, url);
+                OpenGame(selectedBrowser, route, direct);
             }
         }
         finally
@@ -166,7 +167,7 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
-    private void OpenGame(string selectedBrowser, string url)
+    private void OpenGame(string selectedBrowser, int route, bool direct)
     {
         try
         {
@@ -180,7 +181,21 @@ internal sealed partial class LauncherForm : Form
             start.ArgumentList.Add("--user-data-dir=" + profile);
             start.ArgumentList.Add("--no-default-browser-check");
             start.ArgumentList.Add("--no-first-run");
-            start.ArgumentList.Add(url);
+            string destination = Entrances[route].Url;
+            try
+            {
+                string extension = PortalLogin.PrepareExtension(Entrances.Select(entry => entry.Url).ToArray());
+                start.ArgumentList.Add("--load-extension=" + extension);
+                if (!direct)
+                    destination = PortalLogin.StartPage(route);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (!direct)
+                    MessageBox.Show(this, "無法準備網站登入。將開啟所選線路，請在遊戲內手動登入。", Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            start.ArgumentList.Add(destination);
             Process.Start(start)?.Dispose();
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)

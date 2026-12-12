@@ -4,9 +4,13 @@ namespace T6Launcher;
 
 internal static class PortalLogin
 {
-    internal static string PrepareExtension(IReadOnlyList<string> routes)
+    internal readonly record struct Route(string Direct, string Member);
+
+    internal static string MemberUrl(int gameId) => $"http://www.zhaijidi.com/user/start_game.do?gameId={gameId}";
+
+    internal static string PrepareExtension(IReadOnlyList<Route> routes)
     {
-        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-5");
+        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-6");
         Directory.CreateDirectory(destination);
         var assembly = typeof(PortalLogin).Assembly;
         foreach (string name in new[] { "Manifest.json", "Background.js", "Bootstrap.js", "PortalPage.js", "Start.html", "Start.js" })
@@ -16,7 +20,9 @@ internal static class PortalLogin
             WriteIfChanged(Path.Combine(destination, name == "Manifest.json" ? "manifest.json" : name), resource);
         }
 
-        var data = System.Text.Encoding.UTF8.GetBytes("const T6_ROUTES = " + JsonSerializer.Serialize(routes) + ";\n");
+        var data = System.Text.Encoding.UTF8.GetBytes("const T6_ROUTES = "
+            + JsonSerializer.Serialize(routes, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
+            + ";\n");
         using var routeScript = new MemoryStream(data);
         WriteIfChanged(Path.Combine(destination, "Routes.js"), routeScript);
         return destination;

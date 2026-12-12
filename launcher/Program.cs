@@ -15,12 +15,13 @@ internal static class Program
 
 internal sealed partial class LauncherForm : Form
 {
-    private static readonly (string Name, string Url)[] Entrances =
+    private static readonly (string Name, string Url, int GameId)[] Entrances =
     [
-        ("第六大陸", "http://a1.this6.com/"),
-        ("移動入口 T1", "http://t1.7juju.com/"),
-        ("移動入口 T2", "http://t2.7juju.com/"),
-        ("海外入口 HK", "http://hk.7juju.com/"),
+        ("第六大陸", "http://a.center.this6.com/", 1),
+        ("移動入口 T1", "http://t1.7juju.com/", 2),
+        ("移動入口 T6", "http://t6.7juju.com/", 3),
+        ("海外入口 HK", "http://hk.7juju.com/", 4),
+        ("移動入口 T2", "http://t2.7juju.com/", 5),
     ];
 
     private string? browser;
@@ -214,7 +215,8 @@ internal sealed partial class LauncherForm : Form
             string destination = Entrances[route].Url;
             try
             {
-                string extension = PortalLogin.PrepareExtension(Entrances.Select(entry => entry.Url).ToArray());
+                string extension = PortalLogin.PrepareExtension(Entrances
+                    .Select(entry => new PortalLogin.Route(entry.Url, PortalLogin.MemberUrl(entry.GameId))).ToArray());
                 start.ArgumentList.Add("--load-extension=" + extension);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -245,7 +247,7 @@ internal sealed partial class LauncherForm : Form
             start.ArgumentList.Add(destination);
             Process.Start(start)?.Dispose();
             if (windowTitle is not null)
-                _ = CompleteLoginAsync(windowTitle, selectedBrowser, profile, Entrances[route].Url);
+                _ = CompleteLoginAsync(windowTitle, selectedBrowser, profile, PortalLogin.MemberUrl(Entrances[route].GameId));
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
         {

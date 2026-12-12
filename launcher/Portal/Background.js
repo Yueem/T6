@@ -22,7 +22,7 @@ function finish(tabId, useFallback) {
     }
 
     chrome.tabs.create({
-        url: T6_ROUTES[flow.route],
+        url: T6_ROUTES[flow.route].member,
         windowId: flow.windowId,
         openerTabId: tabId,
         active: true

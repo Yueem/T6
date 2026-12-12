@@ -118,7 +118,7 @@ internal sealed partial class LauncherForm
             };
             choice.SetResult("待測試", false);
             entranceChoices[i] = choice;
-            Place(mainPanel, choice, 20, 101 + i * 35, 402, 30, 11, FontStyle.Bold);
+            Place(mainPanel, choice, 20, 99 + i * 28, 402, 26, 10.5f, FontStyle.Bold);
         }
 
         Place(mainPanel, LabelWith("帳號", ContentAlignment.MiddleLeft), 20, 240, 194, 16, 8.5f, FontStyle.Bold);
@@ -695,7 +695,7 @@ internal sealed partial class LauncherForm
             if (Width < 2 || Height < 2)
                 return;
             DashboardPanel.PaintBeneath(this, e.Graphics);
-            double scale = Height / 30d;
+            double scale = Height / 26d;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var shape = RoundedOutline(new Rectangle(0, 0, Width - 1, Height - 1), (int)(15 * scale));
             using var fill = new LinearGradientBrush(ClientRectangle,
@@ -716,7 +716,7 @@ internal sealed partial class LauncherForm
                 e.Graphics.FillEllipse(blue, dot);
             }
 
-            var nameBounds = ScaleBounds(new Rectangle(42, 0, 130, 30), scale);
+            var nameBounds = ScaleBounds(new Rectangle(42, 0, 130, 26), scale);
             TextRenderer.DrawText(e.Graphics, Text, Font, nameBounds, Ink,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             int resultWidth = (int)Math.Round(128 * scale);
@@ -725,7 +725,7 @@ internal sealed partial class LauncherForm
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             if (fastest)
             {
-                var badge = ScaleBounds(new Rectangle(175, 5, 93, 20), scale);
+                var badge = ScaleBounds(new Rectangle(175, 3, 93, 20), scale);
                 using var badgeShape = RoundedOutline(badge, badge.Height);
                 using var blue = new SolidBrush(Cyan);
                 e.Graphics.FillPath(blue, badgeShape);

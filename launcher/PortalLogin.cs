@@ -6,7 +6,7 @@ internal static class PortalLogin
 {
     internal static string PrepareExtension(IReadOnlyList<string> routes)
     {
-        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-4");
+        var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-5");
         Directory.CreateDirectory(destination);
         var assembly = typeof(PortalLogin).Assembly;
         foreach (string name in new[] { "Manifest.json", "Background.js", "Bootstrap.js", "PortalPage.js", "Start.html", "Start.js" })

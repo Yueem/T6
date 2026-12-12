@@ -15,10 +15,18 @@ function finish(tabId, useFallback) {
     if (!flow) return;
     clearTimeout(flow.timer);
     flows.delete(tabId);
-    const url = useFallback
-        ? chrome.runtime.getURL("Start.html") + "?fallback=" + flow.route
-        : T6_ROUTES[flow.route];
-    chrome.tabs.update(tabId, {url}, () => { void chrome.runtime.lastError; });
+    if (useFallback) {
+        const url = chrome.runtime.getURL("Start.html") + "?fallback=" + flow.route;
+        chrome.tabs.update(tabId, {url}, () => { void chrome.runtime.lastError; });
+        return;
+    }
+
+    chrome.tabs.create({
+        url: T6_ROUTES[flow.route],
+        windowId: flow.windowId,
+        openerTabId: tabId,
+        active: true
+    }, () => { void chrome.runtime.lastError; });
 }
 
 function completeMemberPage(tabId, flow) {
@@ -34,7 +42,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         const match = /^\/start\/([A-F0-9]{64})$/.exec(from.pathname);
         if (from.protocol !== "http:" || from.hostname !== "127.0.0.1" || !from.port || !match
             || !Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
-        const flow = {route: message.route, memberResponse: false, memberDocument: false, didSubmit: false};
+        const flow = {route: message.route, windowId: sender.tab.windowId,
+            memberResponse: false, memberDocument: false, didSubmit: false};
         flows.set(tabId, flow);
         setStage(tabId, flow, "filling", 15000);
         return;

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.3.6</Version>
+    <Product>第六大陸玩家啟動器</Product>
+    <ApplicationIcon>Assets/T6.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <EmbeddedResource Include="Portal/*" LogicalName="T6Launcher.Portal.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/Backdrop.jpg" LogicalName="T6Launcher.Backdrop.jpg" />
+    <EmbeddedResource Include="Assets/T6.ico" LogicalName="T6Launcher.T6.ico" />
+  </ItemGroup>
+</Project>

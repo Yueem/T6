@@ -25,6 +25,8 @@ internal sealed partial class LauncherForm : Form
 
     private string? browser;
     private string? browserInstaller;
+    private bool preparingGame;
+    private bool installingBrowser;
     private bool configuring;
     private CancellationTokenSource? browserDownload;
     private bool downloadingBrowser => browserDownload is not null;
@@ -34,14 +36,14 @@ internal sealed partial class LauncherForm : Form
     {
         BuildInterface();
         FormClosing += (_, args) => args.Cancel = configuring || downloadingBrowser;
-        FormClosed += (_, _) => latencyCancellation.Cancel();
+        FormClosed += (_, _) => formCancellation.Cancel();
         Shown += async (_, _) => await TestConnectionsAsync();
         DetectBrowser();
     }
 
     private void DetectBrowser()
     {
-        browser = GameSetup.FindBrowser();
+        browser = GameSetup.FindBrowser() ?? (GameSetup.IsBrowser(browser) ? browser : null);
         RefreshStatus();
     }
 
@@ -49,23 +51,31 @@ internal sealed partial class LauncherForm : Form
     {
         bool found = GameSetup.IsBrowser(browser);
         bool ready = found && GameSetup.FlashReady(browser!);
-        bool busy = configuring || downloadingBrowser;
-        SetStatus(browserStatus, downloadingBrowser ? "下載中…" : found ? "●  已安裝" :
+        bool busy = configuring || downloadingBrowser || installingBrowser || preparingGame;
+        SetStatus(browserStatus, downloadingBrowser ? "下載中…" : installingBrowser ? "安裝中…" : found ? "●  已安裝" :
             browserInstaller is not null ? "已下載" : "尚未安裝", found);
         SetStatus(flashStatus, configuring ? "設定中…" : ready ? "●  已就緒" : "尚未就緒", ready);
         browserInstall.Text = downloadingBrowser ? "取消下載" :
             browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
         setupHint.Text = downloadingBrowser ? browserDownloadStatus :
+            installingBrowser ? "請依照 360 安裝程式的提示完成安裝。啟動器會接著檢查 Flash。" :
             configuring ? "正在下載並驗證 Flash…" :
             ready ? "遊戲環境已就緒。" :
-            found ? "瀏覽器已找到。按「設定 Flash」完成準備。" :
+            found ? "瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。" :
             browserInstaller is not null ? "按「開始安裝」，完成後再按「重新偵測」。" :
-            "第一次遊玩請先安裝指定瀏覽器。";
+            "按「開始遊戲」，啟動器會協助完成首次設定。";
         settingsPanel.Enabled = !configuring;
+        settings.Enabled = !preparingGame;
         repair.Enabled = !busy;
         configure.Enabled = found && !ready && !busy;
-        play.Enabled = ready && !busy;
-        setupLink.Visible = !ready;
+        browserInstall.Enabled = downloadingBrowser
+            ? browserDownload?.IsCancellationRequested == false
+            : !busy;
+        play.Enabled = !busy;
+        play.Text = installingBrowser ? "正在安裝遊戲瀏覽器…" :
+            configuring ? "正在設定 Flash…" :
+            downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" : "▶  開始遊戲";
+        firstRunHint.Visible = !ready && !busy;
         openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
         installedBrowserPath.Text = found ? browser : "尚未找到";
         openBrowserFolder.Enabled = found;
@@ -128,15 +138,59 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
-    private void StartGame()
+    private async Task StartGameAsync()
     {
-        if (browser is not string selectedBrowser || !GameSetup.IsBrowser(selectedBrowser)
-            || !GameSetup.FlashReady(selectedBrowser))
+        if (preparingGame || installingBrowser || configuring || downloadingBrowser)
+            return;
+        int selection = Array.FindIndex(entranceChoices, choice => choice.Checked);
+        string url = Entrances[Math.Max(0, selection)].Url;
+
+        DetectBrowser();
+        if (browser is string readyBrowser && GameSetup.FlashReady(readyBrowser))
         {
-            RefreshStatus();
+            OpenGame(readyBrowser, url);
             return;
         }
 
+        bool settingsWasVisible = settingsPanel.Visible;
+        preparingGame = true;
+        settingsPanel.Show();
+        RefreshStatus();
+        ScrollControlIntoView(setupHint);
+        try
+        {
+            if (!GameSetup.IsBrowser(browser))
+            {
+                await DownloadBrowserAsync();
+                if (browserInstaller is null)
+                    return;
+                if (!await RunBrowserInstallerAsync(browserInstaller))
+                    return;
+            }
+
+            if (browser is not string selectedBrowser || !GameSetup.IsBrowser(selectedBrowser))
+                return;
+            if (!GameSetup.FlashReady(selectedBrowser))
+                await ConfigureFlashAsync();
+
+            if (GameSetup.IsBrowser(selectedBrowser) && GameSetup.FlashReady(selectedBrowser))
+            {
+                settingsPanel.Visible = settingsWasVisible;
+                OpenGame(selectedBrowser, url);
+            }
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                preparingGame = false;
+                RefreshStatus();
+            }
+        }
+    }
+
+    private void OpenGame(string selectedBrowser, string url)
+    {
         try
         {
             string profile = Path.Combine(GameSetup.DataPath, "BrowserProfile");
@@ -147,8 +201,7 @@ internal sealed partial class LauncherForm : Form
                 WorkingDirectory = Path.GetDirectoryName(selectedBrowser)!,
             };
             start.ArgumentList.Add("--user-data-dir=" + profile);
-            int selected = Array.FindIndex(entranceChoices, choice => choice.Checked);
-            start.ArgumentList.Add(Entrances[Math.Max(0, selected)].Url);
+            start.ArgumentList.Add(url);
             Process.Start(start)?.Dispose();
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
@@ -167,29 +220,71 @@ internal sealed partial class LauncherForm : Form
             return;
         }
 
-        if (browserInstaller is string installer && GameSetup.InstallerReady(installer))
-        {
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
-                if (process is not null)
-                {
-                    await process.WaitForExitAsync();
-                    if (!IsDisposed && !Disposing)
-                        DetectBrowser();
-                }
-            }
-            catch (Win32Exception error) when (error.NativeErrorCode == 1223)
-            {
-                // The player canceled the Windows prompt. The verified file is still available.
-            }
-            catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-            {
-                if (!IsDisposed && !Disposing)
-                    ShowError("無法開啟或追蹤 360 安裝程式。請確認 Windows 顯示的訊息，或安裝後按「重新偵測」。");
-            }
+        if (preparingGame || installingBrowser || configuring)
             return;
+        if (browserInstaller is string installer && GameSetup.InstallerReady(installer))
+            await RunBrowserInstallerAsync(installer);
+        else
+            await DownloadBrowserAsync();
+    }
+
+    private async Task<bool> RunBrowserInstallerAsync(string installer)
+    {
+        if (!GameSetup.InstallerReady(installer))
+        {
+            browserInstaller = null;
+            ShowError("360 安裝程式未通過驗證。請重新下載。");
+            return false;
         }
+
+        installingBrowser = true;
+        RefreshStatus();
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
+            if (process is not null)
+                await process.WaitForExitAsync(formCancellation.Token);
+
+            // Some installers delegate work to a second process and exit early.
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                DetectBrowser();
+                if (GameSetup.IsBrowser(browser))
+                    return true;
+                await Task.Delay(1000, formCancellation.Token);
+            }
+
+            ShowError("尚未找到已安裝的瀏覽器。如果 360 安裝視窗仍開著，請完成安裝，再按「開始遊戲」。");
+            return false;
+        }
+        catch (OperationCanceledException) when (formCancellation.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            return false;
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        {
+            if (!IsDisposed && !Disposing)
+                ShowError("無法開啟或追蹤 360 安裝程式。請確認 Windows 顯示的訊息，再按「開始遊戲」。");
+            return false;
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                installingBrowser = false;
+                RefreshStatus();
+            }
+        }
+    }
+
+    private async Task DownloadBrowserAsync()
+    {
+        if (browserInstaller is string readyInstaller && GameSetup.InstallerReady(readyInstaller))
+            return;
 
         browserInstaller = null;
         using var download = new CancellationTokenSource();

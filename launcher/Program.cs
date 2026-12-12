@@ -37,7 +37,11 @@ internal sealed partial class LauncherForm : Form
         BuildInterface();
         FormClosing += (_, args) => args.Cancel = configuring || downloadingBrowser || installingBrowser;
         FormClosed += (_, _) => formCancellation.Cancel();
-        Shown += async (_, _) => await TestConnectionsAsync();
+        Shown += async (_, _) =>
+        {
+            DesktopShortcut.CreateOnFirstRun();
+            await TestConnectionsAsync();
+        };
         DetectBrowser();
     }
 

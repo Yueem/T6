@@ -114,7 +114,7 @@ internal sealed partial class LauncherForm
         {
             DetectBrowser();
             settingsPanel.Show();
-            if (!GameSetup.IsBrowser(browser))
+            if (browser is null)
                 return;
             if (GameSetup.FlashReady(browser!))
             {
@@ -124,7 +124,7 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "第一次玩：選擇線路並按「開始遊戲」。如果出現 360 安裝視窗，依照畫面提示完成安裝。\n\n"
+            "第一次玩：選擇線路並按「開始遊戲」。瀏覽器會安裝到啟動器旁的 Browser 資料夾。\n\n"
             + "遊戲卡頓：按「重新測試連線」，再手動選擇其他入口。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -137,11 +137,8 @@ internal sealed partial class LauncherForm
         browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
         configure.Click += async (_, _) => await ConfigureFlashAsync();
         var detect = new Button { Text = "重新偵測" };
-        var pick = new Button { Text = "手動選擇" };
         StyleButton(detect);
-        StyleButton(pick);
         detect.Click += (_, _) => DetectBrowser();
-        pick.Click += (_, _) => PickBrowser();
         Add(settingsPanel, setupHint, bottom: 4);
         Add(settingsPanel, browserDownloadBar, bottom: 8);
         browserDownloadBar.Visible = false;
@@ -159,15 +156,12 @@ internal sealed partial class LauncherForm
         Add(settingsPanel, installedBrowserPath, bottom: 4);
         openBrowserFolder.LinkClicked += (_, _) =>
         {
-            if (GameSetup.IsBrowser(browser))
+            if (browser is not null)
                 OpenFolder(Path.GetDirectoryName(browser!)!);
         };
         Add(settingsPanel, openBrowserFolder, bottom: 6);
-        Add(settingsPanel, ButtonRow(browserInstall, detect, pick));
+        Add(settingsPanel, ButtonRow(browserInstall, detect));
         Add(settingsPanel, ButtonRow(configure));
-        var externalDownload = new LinkLabel { Text = "用瀏覽器下載", AutoSize = true, LinkColor = Indigo };
-        externalDownload.LinkClicked += (_, _) => OpenBrowserDownload();
-        Add(settingsPanel, externalDownload);
         Add(content, settingsPanel, bottom: 10);
         settingsPanel.Visible = false;
 

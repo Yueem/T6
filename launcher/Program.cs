@@ -13,7 +13,7 @@ internal static class Program
     }
 }
 
-internal sealed class LauncherForm : Form
+internal sealed partial class LauncherForm : Form
 {
     private static readonly (string Name, string Url)[] Entrances =
     [
@@ -23,19 +23,6 @@ internal sealed class LauncherForm : Form
         ("海外入口 HK", "http://hk.7juju.com/"),
     ];
 
-    private readonly Label browserStatus = new() { AutoSize = true, MaximumSize = new Size(490, 0) };
-    private readonly Label flashStatus = new() { AutoSize = true };
-    private readonly ComboBox entrances = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
-    private readonly Button configure = ButtonWith("設定 Flash");
-    private readonly Button play = ButtonWith("開始遊戲", primary: true);
-    private readonly Button browserInstall = ButtonWith("下載指定瀏覽器");
-    private readonly TableLayoutPanel content = new()
-    {
-        AutoSize = true,
-        ColumnCount = 1,
-        Dock = DockStyle.Top,
-        Padding = new Padding(24, 15, 24, 15),
-    };
     private string? browser;
     private string? browserInstaller;
     private bool configuring;
@@ -43,91 +30,11 @@ internal sealed class LauncherForm : Form
 
     internal LauncherForm()
     {
-        Text = "第六大陸玩家啟動器";
-        Font = new Font("Microsoft JhengHei UI", 10F);
-        ClientSize = new Size(560, 535);
-        MinimumSize = Size;
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        AutoScroll = true;
-        BackColor = Color.FromArgb(248, 250, 255);
-        Controls.Add(content);
-
-        Add(new Label
-        {
-            Text = "第六大陸",
-            Font = new Font(Font.FontFamily, 24, FontStyle.Bold),
-            ForeColor = Color.FromArgb(25, 41, 72),
-            AutoSize = true,
-        });
-        Add(new Label
-        {
-            Text = "Windows 玩家啟動器 · 非官方測試版",
-            AutoSize = true,
-            ForeColor = Color.FromArgb(70, 86, 110),
-        }, 11);
-
-        Add(browserStatus);
-        browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
-        Add(Row(
-            browserInstall,
-            ActionButton("重新偵測", DetectBrowser),
-            ActionButton("手動選擇", PickBrowser)), 9);
-
-        Add(flashStatus);
-        configure.Click += async (_, _) => await ConfigureFlashAsync();
-        Add(Row(configure), 9);
-
-        var entranceLabel = new Label { Text = "遊戲入口", AutoSize = true };
-        Add(entranceLabel, 2);
-        entrances.Items.AddRange(Entrances.Select(entry => (object)entry.Name).ToArray());
-        entrances.SelectedIndex = 0;
-        play.Click += (_, _) => StartGame();
-        Add(Row(entrances, play), 12);
-
-        Add(new Label
-        {
-            Text = "舊版瀏覽器與 Flash 已停止安全更新。請將這個瀏覽器限用於遊戲。",
-            MaximumSize = new Size(490, 0),
-            AutoSize = true,
-            ForeColor = Color.FromArgb(90, 66, 23),
-        }, 3);
-
+        BuildInterface();
         FormClosing += (_, args) => args.Cancel = configuring || downloadingBrowser;
+        FormClosed += (_, _) => latencyCancellation.Cancel();
+        Shown += async (_, _) => await TestConnectionsAsync();
         DetectBrowser();
-    }
-
-    private void Add(Control control, int bottom = 4)
-    {
-        control.Margin = new Padding(0, 0, 0, bottom);
-        content.Controls.Add(control, 0, content.RowCount++);
-    }
-
-    private static FlowLayoutPanel Row(params Control[] controls)
-    {
-        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Fill };
-        row.Controls.AddRange(controls);
-        return row;
-    }
-
-    private static Button ButtonWith(string label, bool primary = false)
-    {
-        var button = new Button { Text = label, AutoSize = true, MinimumSize = new Size(106, 34) };
-        if (primary)
-        {
-            button.BackColor = Color.FromArgb(41, 65, 123);
-            button.ForeColor = Color.White;
-            button.UseVisualStyleBackColor = false;
-            button.FlatStyle = FlatStyle.Flat;
-        }
-        return button;
-    }
-
-    private static Button ActionButton(string label, Action action)
-    {
-        var button = ButtonWith(label);
-        button.Click += (_, _) => action();
-        return button;
     }
 
     private void DetectBrowser()
@@ -140,15 +47,22 @@ internal sealed class LauncherForm : Form
     {
         bool found = GameSetup.IsBrowser(browser);
         bool ready = found && GameSetup.FlashReady(browser!);
-        browserStatus.Text = downloadingBrowser ? "正在下載並驗證 360 極速瀏覽器…" :
-            found ? $"360 極速瀏覽器已找到\n{browser}" :
-            browserInstaller is not null ? "下載完成。按「開始安裝」，安裝後再按「重新偵測」。" :
-            "找不到 360 極速瀏覽器。請按「下載指定瀏覽器」。";
+        bool busy = configuring || downloadingBrowser;
+        SetStatus(browserStatus, downloadingBrowser ? "下載中…" : found ? "●  已安裝" :
+            browserInstaller is not null ? "已下載" : "尚未安裝", found);
+        SetStatus(flashStatus, configuring ? "設定中…" : ready ? "●  已就緒" : "尚未就緒", ready);
         browserInstall.Text = browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
-        flashStatus.Text = configuring ? "正在下載並驗證 Flash…" :
-            ready ? "Flash 已就緒" : "Flash 尚未設定";
-        configure.Enabled = found && !ready && !configuring;
-        play.Enabled = ready && !configuring;
+        setupHint.Text = downloadingBrowser ? "正在下載並驗證 360 極速瀏覽器…" :
+            configuring ? "正在下載並驗證 Flash…" :
+            ready ? "遊戲環境已就緒。" :
+            found ? "瀏覽器已找到。按「設定 Flash」完成準備。" :
+            browserInstaller is not null ? "按「開始安裝」，完成後再按「重新偵測」。" :
+            "第一次遊玩請先安裝指定瀏覽器。";
+        settingsPanel.Enabled = !busy;
+        repair.Enabled = !busy;
+        configure.Enabled = found && !ready && !busy;
+        play.Enabled = ready && !busy;
+        setupLink.Visible = !ready;
     }
 
     private void PickBrowser()
@@ -184,7 +98,6 @@ internal sealed class LauncherForm : Form
             return;
 
         configuring = true;
-        SetRowsEnabled(false);
         RefreshStatus();
         try
         {
@@ -205,7 +118,6 @@ internal sealed class LauncherForm : Form
         finally
         {
             configuring = false;
-            SetRowsEnabled(true);
             RefreshStatus();
         }
     }
@@ -229,7 +141,8 @@ internal sealed class LauncherForm : Form
                 WorkingDirectory = Path.GetDirectoryName(selectedBrowser)!,
             };
             start.ArgumentList.Add("--user-data-dir=" + profile);
-            start.ArgumentList.Add(Entrances[entrances.SelectedIndex].Url);
+            int selected = Array.FindIndex(entranceChoices, choice => choice.Checked);
+            start.ArgumentList.Add(Entrances[Math.Max(0, selected)].Url);
             Process.Start(start)?.Dispose();
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
@@ -259,7 +172,6 @@ internal sealed class LauncherForm : Form
 
         browserInstaller = null;
         downloadingBrowser = true;
-        SetRowsEnabled(false);
         RefreshStatus();
         try
         {
@@ -276,16 +188,8 @@ internal sealed class LauncherForm : Form
         finally
         {
             downloadingBrowser = false;
-            SetRowsEnabled(true);
             RefreshStatus();
         }
-    }
-
-    private void SetRowsEnabled(bool enabled)
-    {
-        foreach (Control control in content.Controls)
-            if (control is FlowLayoutPanel row)
-                row.Enabled = enabled;
     }
 
     private void ShowError(string message) =>

@@ -134,7 +134,6 @@ internal sealed partial class LauncherForm : Form
         preparingGame = true;
         settingsPanel.Show();
         RefreshStatus();
-        dashboard.ScrollControlIntoView(setupHint);
         try
         {
             if (browser is null)

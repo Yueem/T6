@@ -5,7 +5,8 @@ namespace T6Launcher;
 
 internal static class GameSetup
 {
-    internal const string BrowserDownload = "https://down.360safe.com/cse/360cse_13.5.2036.0.exe";
+    private const string BrowserDownload = "https://down.360safe.com/cse/360cse_13.5.2036.0.exe";
+    private const string BrowserInstallerHash = "e1ec4c7b4450c79bb9e3636e20c2f2b01b7619032d0f031eb2733c8344fc34fc";
     private const string FlashDownload = "https://raw.githubusercontent.com/Yueem/T6/0f055ea3077e8641763604347da7f9bee5ca244b/ppflash.zip";
     private const string FlashZipHash = "1b2c9fd7f17f0577f1b1cb961312534dc5f0c856f439bddcd34656ff1e510bb6";
     private const string FlashVersion = "29_0_0_171";
@@ -68,6 +69,50 @@ internal static class GameSetup
     {
         Directory.CreateDirectory(DataPath);
         File.WriteAllText(BrowserSetting, path);
+    }
+
+    internal static async Task<string> DownloadBrowserInstallerAsync()
+    {
+        var folder = Path.Combine(DataPath, "Installers");
+        Directory.CreateDirectory(folder);
+        var destination = Path.Combine(folder, "360cse_13.5.2036.0.exe");
+        if (InstallerReady(destination))
+            return destination;
+
+        using var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromMinutes(4),
+            MaxResponseContentBufferSize = 150_000_000,
+        };
+        byte[] bytes = await client.GetByteArrayAsync(BrowserDownload);
+        if (!MatchesHash(SHA256.HashData(bytes), BrowserInstallerHash))
+            throw new InvalidDataException("360 安裝程式未通過 SHA-256 驗證，請勿執行該檔案。");
+
+        var partial = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".download");
+        try
+        {
+            await File.WriteAllBytesAsync(partial, bytes);
+            // Keep Windows' normal checks for files downloaded from the internet.
+            await File.WriteAllTextAsync(partial + ":Zone.Identifier",
+                "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=" + BrowserDownload + "\r\n");
+            File.Move(partial, destination, overwrite: true);
+            return destination;
+        }
+        finally
+        {
+            File.Delete(partial);
+        }
+    }
+
+    internal static bool InstallerReady(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return MatchesHash(SHA256.HashData(stream), BrowserInstallerHash);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     internal static bool FlashReady(string browser)

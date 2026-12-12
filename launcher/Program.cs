@@ -25,6 +25,7 @@ internal sealed partial class LauncherForm : Form
 
     private string? browser;
     private string? browserInstaller;
+    private CancellationTokenSource? loginWatcher;
     private bool preparingGame;
     private bool installingBrowser;
     private bool configuring;
@@ -156,8 +157,7 @@ internal sealed partial class LauncherForm : Form
             return;
         }
 
-        int selection = Array.FindIndex(entranceChoices, choice => choice.Checked);
-        int route = Math.Max(0, selection);
+        int route = automaticallySelectedRoute;
 
         DetectBrowser();
         if (browser is string readyBrowser && GameSetup.FlashReady(readyBrowser))
@@ -208,14 +208,9 @@ internal sealed partial class LauncherForm : Form
         {
             string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV3");
             Directory.CreateDirectory(profile);
-            var start = new ProcessStartInfo(selectedBrowser)
-            {
-                UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(selectedBrowser)!,
-            };
-            start.ArgumentList.Add("--user-data-dir=" + profile);
-            start.ArgumentList.Add("--no-default-browser-check");
-            start.ArgumentList.Add("--no-first-run");
+            loginWatcher?.Cancel();
+            var start = BrowserProcess(selectedBrowser, profile);
+            string? windowTitle = null;
             string destination = Entrances[route].Url;
             try
             {
@@ -230,8 +225,11 @@ internal sealed partial class LauncherForm : Form
             {
                 try
                 {
-                    destination = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
+                    var attempt = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
                         route, Entrances[route].Url, formCancellation.Token);
+                    destination = attempt.Address;
+                    windowTitle = attempt.WindowTitle;
+                    start.ArgumentList.Add("--new-window");
                 }
                 catch (System.Net.Sockets.SocketException)
                 {
@@ -246,10 +244,51 @@ internal sealed partial class LauncherForm : Form
             }
             start.ArgumentList.Add(destination);
             Process.Start(start)?.Dispose();
+            if (windowTitle is not null)
+                _ = CompleteLoginAsync(windowTitle, selectedBrowser, profile, Entrances[route].Url);
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
         {
             ShowError("無法啟動遊戲瀏覽器。\n" + error.Message);
+        }
+    }
+
+    private static ProcessStartInfo BrowserProcess(string browserPath, string profile)
+    {
+        var start = new ProcessStartInfo(browserPath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(browserPath)!,
+        };
+        start.ArgumentList.Add("--user-data-dir=" + profile);
+        start.ArgumentList.Add("--no-default-browser-check");
+        start.ArgumentList.Add("--no-first-run");
+        return start;
+    }
+
+    private async Task CompleteLoginAsync(string title, string browserPath, string profile, string gameUrl)
+    {
+        using var watcher = CancellationTokenSource.CreateLinkedTokenSource(formCancellation.Token);
+        loginWatcher = watcher;
+        try
+        {
+            if (!await PortalAddressWatcher.WaitForMemberAsync(title, watcher.Token)
+                || watcher.IsCancellationRequested || IsDisposed || Disposing)
+                return;
+            var start = BrowserProcess(browserPath, profile);
+            start.ArgumentList.Add(gameUrl);
+            Process.Start(start)?.Dispose();
+        }
+        catch (OperationCanceledException) when (watcher.IsCancellationRequested) { }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException
+            or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Debug.WriteLine("無法自動開啟已選線路。");
+        }
+        finally
+        {
+            if (ReferenceEquals(loginWatcher, watcher))
+                loginWatcher = null;
         }
     }
 

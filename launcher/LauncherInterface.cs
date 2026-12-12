@@ -43,6 +43,7 @@ internal sealed partial class LauncherForm
     private Rectangle viewport;
     private bool useRoundedRegion;
     private bool testingConnections;
+    private int automaticallySelectedRoute;
     private readonly CancellationTokenSource formCancellation = new();
 
     private void BuildInterface()
@@ -110,7 +111,11 @@ internal sealed partial class LauncherForm
         retest.Click += async (_, _) => await TestConnectionsAsync();
         for (int i = 0; i < Entrances.Length; i++)
         {
-            var choice = new RouteChoice { Text = Entrances[i].Name, Cursor = Cursors.Hand, Checked = i == 0 };
+            var choice = new RouteChoice
+            {
+                Text = Entrances[i].Name, AccessibleDescription = "由啟動器自動選擇",
+                AutoCheck = false, TabStop = false, Checked = i == 0,
+            };
             choice.SetResult("待測試", false);
             entranceChoices[i] = choice;
             Place(mainPanel, choice, 20, 101 + i * 35, 402, 30, 11, FontStyle.Bold);
@@ -150,8 +155,8 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以手動按「直接進入遊戲」。\n\n"
-            + "遊戲卡頓：按「重新測試」會選擇目前延遲最低的入口，也可以手動切換。\n\n"
+            "按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以按「直接進入遊戲」開啟同一條線路。\n\n"
+            + "遊戲卡頓：可按「重新測試」，啟動器會重新選擇延遲最低的可靠入口。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -371,9 +376,10 @@ internal sealed partial class LauncherForm
 
             int recommended = LineSampler.Choose(results);
             if (recommended >= 0)
-                entranceChoices[recommended].Checked = true;
+                automaticallySelectedRoute = recommended;
             for (int i = 0; i < results.Length; i++)
             {
+                entranceChoices[i].Checked = i == automaticallySelectedRoute;
                 var result = results[i];
                 string label = result.StoppedEarly ? "已提前結束" : result.Successes switch
                 {

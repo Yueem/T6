@@ -10,12 +10,15 @@ internal static class LoginHandoff
     internal const string PortalHome = "http://www.zhaijidi.com/";
     private const string PortalAction = PortalHome + "index.do";
 
-    internal static string Start(string account, string password, int route, string directUrl, CancellationToken cancellation)
+    internal readonly record struct Attempt(string Address, string WindowTitle);
+
+    internal static Attempt Start(string account, string password, int route, string directUrl, CancellationToken cancellation)
     {
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        string windowTitle = "第六大陸登入 " + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
         var page = Encoding.UTF8.GetBytes($$"""
             <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-            <title>第六大陸啟動器</title>
+            <title>{{windowTitle}}</title>
             <style>body{background:#e9f7ff;color:#143d68;font:16px 'Microsoft JhengHei UI',sans-serif;margin:12vh auto;max-width:440px;padding:24px}a{color:#005b9f}</style>
             </head><body><main id="t6-login-bridge" data-route="{{route}}">
             <h1>正在登入第六大陸</h1><p>瀏覽器將送出你在啟動器填寫的資料。</p>
@@ -39,7 +42,7 @@ internal static class LoginHandoff
                 for (const input of form.querySelectorAll("input")) input.value = "";
             }
             form.addEventListener("submit", submitOnce);
-            setTimeout(submitOnce, 1500);
+            setTimeout(submitOnce, 2200);
             </script>
             </body></html>
             """);
@@ -54,7 +57,7 @@ internal static class LoginHandoff
 
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         _ = ServeAsync(listener, port, token, page, cancellation);
-        return $"http://127.0.0.1:{port}/start/{token}";
+        return new Attempt($"http://127.0.0.1:{port}/start/{token}", windowTitle);
     }
 
     private static async Task ServeAsync(TcpListener listener, int port, string token, byte[] page,

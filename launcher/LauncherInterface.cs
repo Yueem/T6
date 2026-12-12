@@ -29,12 +29,12 @@ internal sealed partial class LauncherForm
     {
         Text = "開啟瀏覽器資料夾", AutoSize = true, LinkColor = Indigo,
     };
-    private readonly LinkLabel setupLink = new()
+    private readonly Label firstRunHint = new()
     {
-        Text = "第一次遊玩？開啟設定",
+        Text = "第一次遊玩會自動準備遊戲環境。",
         AutoSize = true,
         TextAlign = ContentAlignment.MiddleCenter,
-        LinkColor = Indigo,
+        ForeColor = Muted,
     };
     private readonly Button configure = new() { Text = "設定 Flash" };
     private readonly Button browserInstall = new() { Text = "下載指定瀏覽器" };
@@ -46,7 +46,7 @@ internal sealed partial class LauncherForm
     private readonly Label[] timings = new Label[Entrances.Length];
     private readonly TableLayoutPanel content = Stack();
     private readonly TableLayoutPanel settingsPanel = Stack();
-    private readonly CancellationTokenSource latencyCancellation = new();
+    private readonly CancellationTokenSource formCancellation = new();
 
     private void BuildInterface()
     {
@@ -102,10 +102,9 @@ internal sealed partial class LauncherForm
         StyleButton(play, primary: true);
         play.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
         play.MinimumSize = new Size(0, 56);
-        play.Click += (_, _) => StartGame();
+        play.Click += async (_, _) => await StartGameAsync();
         Add(content, play, bottom: 10);
-        setupLink.LinkClicked += (_, _) => settingsPanel.Show();
-        Add(content, setupLink, bottom: 8);
+        Add(content, firstRunHint, bottom: 8);
 
         var faq = new Button { Text = "常見問題" };
         foreach (var button in new[] { settings, repair, faq })
@@ -125,7 +124,7 @@ internal sealed partial class LauncherForm
             await ConfigureFlashAsync();
         };
         faq.Click += (_, _) => MessageBox.Show(this,
-            "第一次玩：開啟「設定」，下載指定瀏覽器。安裝完成後按「重新偵測」，再按「設定 Flash」。\n\n"
+            "第一次玩：選擇線路並按「開始遊戲」。如果出現 360 安裝視窗，依照畫面提示完成安裝。\n\n"
             + "遊戲卡頓：按「重新測試連線」，再手動選擇其他入口。\n\n"
             + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
             "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -184,7 +183,7 @@ internal sealed partial class LauncherForm
             SetStatus(timing, "測試中…");
 
         using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
-        var cancellation = latencyCancellation.Token;
+        var cancellation = formCancellation.Token;
         var results = await Task.WhenAll(Entrances.Select(entry => MeasureConnectionAsync(client, entry.Url, cancellation)));
         if (cancellation.IsCancellationRequested)
             return;

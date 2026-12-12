@@ -16,14 +16,14 @@ internal sealed partial class LauncherForm
     private readonly Label networkStatus = LabelWith("");
     private readonly Label setupHint = LabelWith("", ContentAlignment.MiddleLeft);
     private readonly Label firstRunHint = LabelWith("第一次遊玩會自動準備遊戲環境。");
-    private readonly ProgressBar browserDownloadBar = new()
-    {
-        AccessibleName = "瀏覽器下載進度", Maximum = 100, MarqueeAnimationSpeed = 30,
-    };
+    private readonly DownloadProgressBar downloadBar = new();
     private readonly LinkLabel openInstallFolder = Link("開啟安裝檔資料夾");
     private readonly LinkLabel openBrowserFolder = Link("開啟瀏覽器資料夾");
+    private readonly LinkLabel settingsBack = Link("返回主畫面");
+    private readonly LinkLabel localFlash = Link("選擇本機 Flash ZIP");
     private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
     private readonly Button configure = new() { Text = "設定 Flash" };
+    private readonly Button detectBrowserButton = new() { Text = "重新偵測" };
     private readonly Button browserInstall = new() { Text = "下載指定瀏覽器" };
     private readonly LinkLabel directPlay = Link("直接進入遊戲");
     private readonly PlayButton play = new() { Text = "▶  開始遊戲" };
@@ -59,6 +59,7 @@ internal sealed partial class LauncherForm
         {
             var windowIcon = (Icon)sourceIcon.Clone();
             Icon = windowIcon;
+            downloadBar.Marker = windowIcon.ToBitmap();
             Disposed += (_, _) => windowIcon.Dispose();
         }
         using var backdropStream = assembly.GetManifestResourceStream("T6Launcher.Backdrop.jpg")!;
@@ -157,12 +158,11 @@ internal sealed partial class LauncherForm
     private void BuildSettingsPanel()
     {
         Place(settingsPanel, LabelWith("遊戲環境設定", ContentAlignment.MiddleLeft), 20, 15, 255, 32, 14, FontStyle.Bold);
-        var back = Link("返回主畫面");
-        Place(settingsPanel, back, 305, 15, 116, 32, 10);
-        back.Click += (_, _) => settingsPanel.Hide();
-        Place(settingsPanel, setupHint, 20, 53, 402, 55, 10);
-        Place(settingsPanel, browserDownloadBar, 20, 111, 402, 14);
-        browserDownloadBar.Visible = false;
+        Place(settingsPanel, settingsBack, 305, 15, 116, 32, 10);
+        settingsBack.Click += (_, _) => settingsPanel.Hide();
+        Place(settingsPanel, setupHint, 20, 50, 402, 45, 10);
+        Place(settingsPanel, downloadBar, 20, 96, 402, 35);
+        downloadBar.Visible = false;
 
         Place(settingsPanel, LabelWith("安裝程式儲存位置", ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9);
         var installerPath = PathBox("安裝程式儲存位置");
@@ -182,8 +182,7 @@ internal sealed partial class LauncherForm
         Place(settingsPanel, openBrowserFolder, 20, 264, 175, 21, 9);
         openBrowserFolder.TextAlign = ContentAlignment.MiddleLeft;
 
-        var detect = new Button { Text = "重新偵測" };
-        foreach (var button in new[] { browserInstall, detect, configure })
+        foreach (var button in new[] { browserInstall, detectBrowserButton, configure })
         {
             button.FlatStyle = FlatStyle.Flat;
             button.FlatAppearance.BorderColor = Color.FromArgb(161, 204, 233);
@@ -192,12 +191,11 @@ internal sealed partial class LauncherForm
             button.Cursor = Cursors.Hand;
         }
         browserInstall.Click += async (_, _) => await BrowserInstallClickedAsync();
-        detect.Click += (_, _) => DetectBrowser();
+        detectBrowserButton.Click += (_, _) => DetectBrowser();
         configure.Click += async (_, _) => await ConfigureFlashAsync();
         Place(settingsPanel, browserInstall, 20, 299, 160, 36, 10);
-        Place(settingsPanel, detect, 189, 299, 108, 36, 10);
+        Place(settingsPanel, detectBrowserButton, 189, 299, 108, 36, 10);
         Place(settingsPanel, configure, 306, 299, 116, 36, 10);
-        var localFlash = Link("選擇本機 Flash ZIP");
         Place(settingsPanel, localFlash, 20, 343, 158, 22, 9);
         localFlash.Click += async (_, _) =>
         {
@@ -467,6 +465,103 @@ internal sealed partial class LauncherForm
             graphics.TranslateTransform(-page.Left - control.Left, -page.Top - control.Top);
             dashboard.PaintSurface(graphics);
             graphics.Restore(saved);
+        }
+    }
+
+    private sealed class DownloadProgressBar : Control
+    {
+        private readonly System.Windows.Forms.Timer animation = new() { Interval = 32 };
+        private long started;
+        private int? percent;
+        internal Bitmap? Marker { get; set; }
+
+        internal DownloadProgressBar()
+        {
+            AccessibleRole = AccessibleRole.ProgressBar;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            animation.Tick += (_, _) => Invalidate();
+        }
+
+        internal void Begin(string label)
+        {
+            AccessibleName = label;
+            UpdateProgress(null);
+            Show();
+        }
+
+        internal void UpdateProgress(int? progress)
+        {
+            if (progress is null && percent.HasValue)
+                started = Environment.TickCount64;
+            percent = progress;
+            AccessibleDescription = progress is int value ? $"{value}%" : "正在準備";
+            RefreshAnimation();
+            Invalidate();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            started = Environment.TickCount64;
+            RefreshAnimation();
+        }
+
+        private void RefreshAnimation()
+        {
+            if (!Disposing && !IsDisposed)
+                animation.Enabled = Visible && percent is null;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 30 || Height < 8)
+                return;
+            DashboardPanel.PaintBeneath(this, e.Graphics);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+            int markerSize = Math.Min(Height - 4, Width / 4);
+            int margin = markerSize / 2 + 1;
+            int trackHeight = Math.Max(5, Height / 3);
+            var track = new Rectangle(margin, (Height - trackHeight) / 2,
+                Width - margin * 2 - 1, trackHeight);
+            using var trackPath = RoundedOutline(track, trackHeight);
+            using var trackFill = new SolidBrush(Color.FromArgb(240, 251, 255));
+            using var trackBorder = new Pen(Color.FromArgb(96, 152, 202));
+            e.Graphics.FillPath(trackFill, trackPath);
+            e.Graphics.DrawPath(trackBorder, trackPath);
+
+            double position = percent is int value ? value / 100d
+                : (1 - Math.Cos((Environment.TickCount64 - started) * Math.PI / 950)) / 2;
+            int markerX = track.Left + (int)Math.Round(track.Width * position);
+            int fillWidth = percent is null ? track.Width / 5 : markerX - track.Left;
+            if (fillWidth > 0)
+            {
+                int left = percent is null ? markerX - fillWidth / 2 : track.Left;
+                var area = new Rectangle(left, track.Top, fillWidth, track.Height);
+                using var fillPath = RoundedOutline(area, track.Height);
+                using var gradient = new LinearGradientBrush(track, Color.FromArgb(0, 124, 220),
+                    Color.FromArgb(227, 43, 156), LinearGradientMode.Horizontal);
+                var clip = e.Graphics.Save();
+                e.Graphics.SetClip(trackPath, CombineMode.Intersect);
+                e.Graphics.FillPath(gradient, fillPath);
+                e.Graphics.Restore(clip);
+            }
+
+            if (Marker is Bitmap image)
+                e.Graphics.DrawImage(image, new Rectangle(markerX - markerSize / 2,
+                    (Height - markerSize) / 2, markerSize, markerSize));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                animation.Dispose();
+                Marker?.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 

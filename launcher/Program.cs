@@ -31,6 +31,7 @@ internal sealed partial class LauncherForm : Form
     private CancellationTokenSource? browserDownload;
     private bool downloadingBrowser => browserDownload is not null;
     private string browserDownloadStatus = "";
+    private string flashSetupStatus = "";
 
     internal LauncherForm()
     {
@@ -63,12 +64,14 @@ internal sealed partial class LauncherForm : Form
             browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
         setupHint.Text = downloadingBrowser ? browserDownloadStatus :
             installingBrowser ? "正在安裝。瀏覽器檔案會放到啟動器旁的 Browser 資料夾。" :
-            configuring ? "正在準備並驗證 Flash…" :
+            configuring ? flashSetupStatus :
             ready ? "遊戲環境已就緒。" :
             found ? "瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。" :
             browserInstaller is not null ? "按「開始遊戲」即可準備遊戲瀏覽器。" :
             "按「開始遊戲」，啟動器會協助完成首次設定。";
-        settingsPanel.Enabled = !configuring;
+        settingsBack.Enabled = !configuring && !preparingGame;
+        detectBrowserButton.Enabled = !busy;
+        localFlash.Enabled = found && !ready && !busy;
         settings.Enabled = !preparingGame;
         repair.Enabled = !busy;
         configure.Enabled = found && !ready && !busy;
@@ -93,10 +96,31 @@ internal sealed partial class LauncherForm : Form
             return;
 
         configuring = true;
+        flashSetupStatus = "正在準備 Flash…";
+        downloadBar.Begin("Flash 下載與安裝進度");
+        var progress = new Progress<GameSetup.FlashProgress>(update =>
+        {
+            if (!configuring)
+                return;
+
+            flashSetupStatus = update.Status;
+            if (update.Received is long received)
+            {
+                long total = GameSetup.FlashZipBytes;
+                int percent = (int)(Math.Min(received, total) * 100 / total);
+                flashSetupStatus += $"\n{percent}%  ·  {received / 1_000_000d:F1} / {total / 1_000_000d:F1} MB";
+                downloadBar.UpdateProgress(percent);
+            }
+            else
+            {
+                downloadBar.UpdateProgress(null);
+            }
+            setupHint.Text = flashSetupStatus;
+        });
         RefreshStatus();
         try
         {
-            await GameSetup.InstallFlashAsync(selectedBrowser, localZip);
+            await GameSetup.InstallFlashAsync(selectedBrowser, localZip, progress);
         }
         catch (UnauthorizedAccessException)
         {
@@ -113,6 +137,7 @@ internal sealed partial class LauncherForm : Form
         finally
         {
             configuring = false;
+            downloadBar.Hide();
             RefreshStatus();
         }
     }
@@ -278,9 +303,7 @@ internal sealed partial class LauncherForm : Form
         using var download = new CancellationTokenSource();
         browserDownload = download;
         browserDownloadStatus = "正在連線到 360 下載伺服器…";
-        browserDownloadBar.Style = ProgressBarStyle.Marquee;
-        browserDownloadBar.Value = 0;
-        browserDownloadBar.Show();
+        downloadBar.Begin("瀏覽器下載進度");
         var speedClock = Stopwatch.StartNew();
         long sampledBytes = 0;
         string speed = "計算速度中…";
@@ -290,8 +313,7 @@ internal sealed partial class LauncherForm : Form
                 return;
             var total = GameSetup.BrowserInstallerBytes;
             int percent = (int)(received * 100 / total);
-            browserDownloadBar.Style = ProgressBarStyle.Continuous;
-            browserDownloadBar.Value = percent;
+            downloadBar.UpdateProgress(percent);
             if (received == 0)
             {
                 speedClock.Restart();
@@ -337,7 +359,7 @@ internal sealed partial class LauncherForm : Form
         finally
         {
             browserDownload = null;
-            browserDownloadBar.Hide();
+            downloadBar.Hide();
             browserInstall.Enabled = true;
             RefreshStatus();
         }

@@ -11,7 +11,9 @@ internal static class GameSetup
     private const string FlashRevision = "0f055ea3077e8641763604347da7f9bee5ca244b";
     private const string FlashDownload = "https://raw.githubusercontent.com/Yueem/T6/" + FlashRevision + "/ppflash.zip";
     private const string FlashBackup = "https://api.github.com/repos/Yueem/T6/contents/ppflash.zip?ref=" + FlashRevision;
+    internal const long FlashZipBytes = 9_210_715;
     private const int MaximumFlashZipBytes = 16 * 1024 * 1024;
+    internal readonly record struct FlashProgress(string Status, long? Received);
     private const string FlashZipHash = "1b2c9fd7f17f0577f1b1cb961312534dc5f0c856f439bddcd34656ff1e510bb6";
     private const string FlashVersion = "29_0_0_171";
     private static readonly (string Name, string Hash)[] FlashFiles =
@@ -133,7 +135,8 @@ internal static class GameSetup
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    internal static async Task InstallFlashAsync(string browser, string? localZip = null)
+    internal static async Task InstallFlashAsync(string browser, string? localZip = null,
+        IProgress<FlashProgress>? progress = null)
     {
         string target = FlashPath(browser);
         if (FlashReady(browser))
@@ -141,7 +144,8 @@ internal static class GameSetup
         if (Directory.Exists(target))
             throw new InvalidOperationException("已有 Flash 版本資料夾，但檔案未通過檢查。請先關閉遊戲瀏覽器，再備份並移走該資料夾後重試。\n" + target);
 
-        byte[] bytes = await LoadFlashZipAsync(localZip);
+        byte[] bytes = await LoadFlashZipAsync(localZip, progress).ConfigureAwait(false);
+        progress?.Report(new FlashProgress("正在安裝 Flash…", FlashZipBytes));
 
         using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var parent = Path.GetDirectoryName(target)!;
@@ -172,11 +176,12 @@ internal static class GameSetup
         }
     }
 
-    private static async Task<byte[]> LoadFlashZipAsync(string? localZip)
+    private static async Task<byte[]> LoadFlashZipAsync(string? localZip, IProgress<FlashProgress>? progress)
     {
         string nearbyZip = Path.Combine(AppContext.BaseDirectory, "ppflash.zip");
         if (localZip is not null || File.Exists(nearbyZip))
         {
+            progress?.Report(new FlashProgress("正在讀取並驗證本機 Flash ZIP…", null));
             await using var file = File.OpenRead(localZip ?? nearbyZip);
             if (file.Length is <= 0 or > MaximumFlashZipBytes)
                 throw new InvalidDataException("本機 Flash ZIP 的檔案大小不符，請選用專案提供的 ppflash.zip。");
@@ -189,13 +194,13 @@ internal static class GameSetup
 
         using var client = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(25),
-            MaxResponseContentBufferSize = MaximumFlashZipBytes,
+            Timeout = Timeout.InfiniteTimeSpan,
         };
-        return await DownloadFlashZipAsync(client);
+        return await DownloadFlashZipAsync(client, progress);
     }
 
-    internal static async Task<byte[]> DownloadFlashZipAsync(HttpClient client)
+    internal static async Task<byte[]> DownloadFlashZipAsync(HttpClient client,
+        IProgress<FlashProgress>? progress = null)
     {
         var errors = new List<string>();
         foreach (var (url, label, accept) in new[]
@@ -206,12 +211,36 @@ internal static class GameSetup
         {
             try
             {
+                progress?.Report(new FlashProgress($"正在連線至 {label}…", null));
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.UserAgent.ParseAdd("T6Launcher/0.2.7");
+                request.Headers.UserAgent.ParseAdd("T6Launcher/0.2.8");
                 request.Headers.Accept.ParseAdd(accept);
-                using var response = await client.SendAsync(request);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                using var response = await client.SendAsync(
+                    request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                 response.EnsureSuccessStatusCode();
-                byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+                using var buffer = new MemoryStream((int)FlashZipBytes);
+                var chunk = new byte[65_536];
+                progress?.Report(new FlashProgress($"{label}下載中", 0));
+                long reported = 0;
+                while (true)
+                {
+                    timeout.CancelAfter(TimeSpan.FromSeconds(25));
+                    int read = await stream.ReadAsync(chunk.AsMemory(), timeout.Token);
+                    if (read == 0)
+                        break;
+                    if (buffer.Length + read > MaximumFlashZipBytes)
+                        throw new InvalidDataException("檔案大小不符");
+                    buffer.Write(chunk, 0, read);
+                    if (buffer.Length - reported >= 131_072 || buffer.Length == FlashZipBytes)
+                    {
+                        reported = buffer.Length;
+                        progress?.Report(new FlashProgress($"{label}下載中", reported));
+                    }
+                }
+                byte[] bytes = buffer.ToArray();
+                progress?.Report(new FlashProgress("正在驗證 Flash ZIP…", buffer.Length));
                 if (MatchesHash(SHA256.HashData(bytes), FlashZipHash))
                     return bytes;
                 errors.Add($"{label}未通過檔案驗證");
@@ -229,6 +258,14 @@ internal static class GameSetup
             catch (OperationCanceledException)
             {
                 errors.Add($"{label}下載逾時");
+            }
+            catch (InvalidDataException error)
+            {
+                errors.Add($"{label} {error.Message}");
+            }
+            catch (IOException)
+            {
+                errors.Add($"{label}下載中斷");
             }
         }
 

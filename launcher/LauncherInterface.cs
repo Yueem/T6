@@ -148,16 +148,15 @@ internal sealed partial class LauncherForm
                 return;
             if (GameSetup.FlashReady(browser))
             {
-                MessageBox.Show(this, "瀏覽器與 Flash 已通過檢查。", Text);
+                ShowNotice("環境檢查完成", "瀏覽器與 Flash 已通過檢查。");
                 return;
             }
             await ConfigureFlashAsync();
         };
-        faq.Click += (_, _) => MessageBox.Show(this,
+        faq.Click += (_, _) => ShowNotice("常見問題",
             "按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以按「直接進入遊戲」開啟同一條線路。\n\n"
             + "遊戲卡頓：可按「重新測試」，啟動器會重新選擇延遲最低的可靠入口。\n\n"
-            + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。",
-            "第六大陸常見問題", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。");
     }
 
     private void AddEnvironmentStatus(int x, string title, Label status)

@@ -131,9 +131,7 @@ internal sealed partial class LauncherForm : Form
             catch (GameSetup.FlashDownloadException error)
             {
                 downloadBar.Hide();
-                if (MessageBox.Show(this, error.Message + "\n\n要改用本機的 ppflash.zip 嗎？",
-                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-                    != DialogResult.Yes)
+                if (!ConfirmAction("Flash 下載未完成", error.Message + "\n\n要改用本機的 ppflash.zip 嗎？"))
                     return;
 
                 using var picker = new OpenFileDialog
@@ -261,8 +259,7 @@ internal sealed partial class LauncherForm : Form
                 catch (System.Net.Sockets.SocketException)
                 {
                     destination = LoginHandoff.PortalHome;
-                    MessageBox.Show(this, "無法準備自動登入。將開啟官網供你手動登入。", Text,
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowNotice("改用官網登入", "無法準備自動登入。將開啟官網供你手動登入。");
                 }
                 finally
                 {
@@ -457,5 +454,5 @@ internal sealed partial class LauncherForm : Form
     }
 
     private void ShowError(string message) =>
-        MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        ShowNotice("啟動器提示", message, warning: true);
 }

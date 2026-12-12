@@ -26,7 +26,9 @@ internal sealed partial class LauncherForm : Form
     private string? browser;
     private string? browserInstaller;
     private bool configuring;
-    private bool downloadingBrowser;
+    private CancellationTokenSource? browserDownload;
+    private bool downloadingBrowser => browserDownload is not null;
+    private string browserDownloadStatus = "";
 
     internal LauncherForm()
     {
@@ -51,18 +53,20 @@ internal sealed partial class LauncherForm : Form
         SetStatus(browserStatus, downloadingBrowser ? "下載中…" : found ? "●  已安裝" :
             browserInstaller is not null ? "已下載" : "尚未安裝", found);
         SetStatus(flashStatus, configuring ? "設定中…" : ready ? "●  已就緒" : "尚未就緒", ready);
-        browserInstall.Text = browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
-        setupHint.Text = downloadingBrowser ? "正在下載並驗證 360 極速瀏覽器…" :
+        browserInstall.Text = downloadingBrowser ? "取消下載" :
+            browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
+        setupHint.Text = downloadingBrowser ? browserDownloadStatus :
             configuring ? "正在下載並驗證 Flash…" :
             ready ? "遊戲環境已就緒。" :
             found ? "瀏覽器已找到。按「設定 Flash」完成準備。" :
             browserInstaller is not null ? "按「開始安裝」，完成後再按「重新偵測」。" :
             "第一次遊玩請先安裝指定瀏覽器。";
-        settingsPanel.Enabled = !busy;
+        settingsPanel.Enabled = !configuring;
         repair.Enabled = !busy;
         configure.Enabled = found && !ready && !busy;
         play.Enabled = ready && !busy;
         setupLink.Visible = !ready;
+        openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
     }
 
     private void PickBrowser()
@@ -153,6 +157,14 @@ internal sealed partial class LauncherForm : Form
 
     private async Task BrowserInstallClickedAsync()
     {
+        if (browserDownload is { } activeDownload)
+        {
+            activeDownload.Cancel();
+            browserInstall.Enabled = false;
+            setupHint.Text = "正在取消下載…";
+            return;
+        }
+
         if (browserInstaller is string installer && GameSetup.InstallerReady(installer))
         {
             try
@@ -171,15 +183,56 @@ internal sealed partial class LauncherForm : Form
         }
 
         browserInstaller = null;
-        downloadingBrowser = true;
+        using var download = new CancellationTokenSource();
+        browserDownload = download;
+        browserDownloadStatus = "正在連線到 360 下載伺服器…";
+        browserDownloadBar.Style = ProgressBarStyle.Marquee;
+        browserDownloadBar.Value = 0;
+        browserDownloadBar.Show();
+        var speedClock = Stopwatch.StartNew();
+        long sampledBytes = 0;
+        string speed = "計算速度中…";
+        var progress = new Progress<long>(received =>
+        {
+            if (browserDownload != download || download.IsCancellationRequested)
+                return;
+            var total = GameSetup.BrowserInstallerBytes;
+            int percent = (int)(received * 100 / total);
+            browserDownloadBar.Style = ProgressBarStyle.Continuous;
+            browserDownloadBar.Value = percent;
+            if (received == 0)
+            {
+                speedClock.Restart();
+            }
+            else if (speedClock.ElapsedMilliseconds >= 500)
+            {
+                double bytesPerSecond = (received - sampledBytes) / speedClock.Elapsed.TotalSeconds;
+                speed = bytesPerSecond >= 1_000_000
+                    ? $"{bytesPerSecond / 1_000_000:F1} MB/s"
+                    : $"{bytesPerSecond / 1_000:F0} KB/s";
+                sampledBytes = received;
+                speedClock.Restart();
+            }
+            string amount = $"{received / 1_000_000d:F1} / {total / 1_000_000d:F1} MB";
+            browserDownloadStatus = received == total ? $"100%  ·  {amount}  ·  正在驗證…" :
+                $"{percent}%  ·  {amount}  ·  {speed}";
+            setupHint.Text = browserDownloadStatus;
+        });
         RefreshStatus();
         try
         {
-            browserInstaller = await GameSetup.DownloadBrowserInstallerAsync();
+            browserInstaller = await GameSetup.DownloadBrowserInstallerAsync(progress, download.Token);
         }
-        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        catch (OperationCanceledException) when (download.IsCancellationRequested)
         {
-            ShowError("無法從 360 下載安裝程式。請確認網路連線後重試。");
+        }
+        catch (TimeoutException error)
+        {
+            ShowError(error.Message);
+        }
+        catch (HttpRequestException)
+        {
+            ShowError("無法從 360 下載安裝程式。請重試或選擇「用瀏覽器下載」。");
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -187,8 +240,35 @@ internal sealed partial class LauncherForm : Form
         }
         finally
         {
-            downloadingBrowser = false;
+            browserDownload = null;
+            browserDownloadBar.Hide();
+            browserInstall.Enabled = true;
             RefreshStatus();
+        }
+    }
+
+    private void OpenBrowserDownload()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(GameSetup.BrowserDownload) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception)
+        {
+            ShowError("請將下列網址貼到你平常使用的瀏覽器。\n" + GameSetup.BrowserDownload);
+        }
+    }
+
+    private void OpenInstallFolder()
+    {
+        var folder = Path.GetDirectoryName(GameSetup.BrowserInstallerPath)!;
+        try
+        {
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception)
+        {
+            ShowError("無法開啟資料夾。請複製儲存位置，貼到檔案總管。");
         }
     }
 

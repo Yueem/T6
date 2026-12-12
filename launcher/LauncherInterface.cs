@@ -411,27 +411,51 @@ internal sealed partial class LauncherForm
     {
         protected override void OnPaintBackground(PaintEventArgs e)
         {
+            PaintSurface(e.Graphics);
+        }
+
+        private void PaintSurface(Graphics graphics)
+        {
+            var area = new Rectangle(0, 0, Width, Height);
+            if (area.Width < 1 || area.Height < 1)
+                return;
             if (Parent is not LauncherForm window || window.BackgroundImage is not Image backdrop)
             {
-                base.OnPaintBackground(e);
+                using var fallback = new SolidBrush(Ice);
+                graphics.FillRectangle(fallback, area);
                 return;
             }
 
             var art = window.viewport;
             art.Offset(-Left, -Top);
-            e.Graphics.DrawImage(backdrop, art);
-            var area = new Rectangle(0, 0, Width, Height);
-            if (area.Width < 1 || area.Height < 1)
-                return;
+            graphics.DrawImage(backdrop, art);
 
             using var tint = new LinearGradientBrush(area, Color.FromArgb(234, 236, 250, 255),
                 Color.FromArgb(215, 172, 227, 250), LinearGradientMode.Vertical);
-            e.Graphics.FillRectangle(tint, area);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.FillRectangle(tint, area);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var outline = RoundedOutline(Rectangle.Inflate(area, -1, -1),
                 Math.Max(2, (int)Math.Round(window.currentScale * 32)));
             using var edge = new Pen(Color.FromArgb(230, Color.White), 1.3f);
-            e.Graphics.DrawPath(edge, outline);
+            graphics.DrawPath(edge, outline);
+        }
+
+        internal static void PaintBeneath(Control control, Graphics graphics)
+        {
+            if (control.Parent is not Panel page || page.Parent is not DashboardPanel dashboard)
+            {
+                using var fallback = new SolidBrush(Ice);
+                graphics.FillRectangle(fallback, control.ClientRectangle);
+                return;
+            }
+
+            // Fill the owner-drawn buffer before drawing antialiased corners.
+            // Use the dashboard's coordinates so its image and gradient line up.
+            var saved = graphics.Save();
+            graphics.SetClip(control.ClientRectangle, CombineMode.Intersect);
+            graphics.TranslateTransform(-page.Left - control.Left, -page.Top - control.Top);
+            dashboard.PaintSurface(graphics);
+            graphics.Restore(saved);
         }
     }
 
@@ -464,6 +488,7 @@ internal sealed partial class LauncherForm
         {
             if (Width < 2 || Height < 2)
                 return;
+            DashboardPanel.PaintBeneath(this, e.Graphics);
             double scale = Height / 30d;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var shape = RoundedOutline(new Rectangle(0, 0, Width - 1, Height - 1), (int)(15 * scale));
@@ -524,6 +549,7 @@ internal sealed partial class LauncherForm
         {
             if (Width < 2 || Height < 2)
                 return;
+            DashboardPanel.PaintBeneath(this, e.Graphics);
             bool hover = ClientRectangle.Contains(PointToClient(Cursor.Position));
             var top = Enabled ? Color.FromArgb(255, hover ? 100 : 77, 183) : Color.FromArgb(104, 144, 172);
             var bottom = Enabled ? Color.FromArgb(199, 0, 103) : Color.FromArgb(75, 114, 146);

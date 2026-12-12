@@ -59,7 +59,7 @@ internal sealed partial class LauncherForm
         {
             var windowIcon = (Icon)sourceIcon.Clone();
             Icon = windowIcon;
-            downloadBar.Marker = windowIcon.ToBitmap();
+            downloadBar.SetMarker(windowIcon.ToBitmap());
             Disposed += (_, _) => windowIcon.Dispose();
         }
         using var backdropStream = assembly.GetManifestResourceStream("T6Launcher.Backdrop.jpg")!;
@@ -473,7 +473,13 @@ internal sealed partial class LauncherForm
         private readonly System.Windows.Forms.Timer animation = new() { Interval = 32 };
         private long started;
         private int? percent;
-        internal Bitmap? Marker { get; set; }
+        private Bitmap? marker;
+
+        internal void SetMarker(Bitmap image)
+        {
+            marker?.Dispose();
+            marker = image;
+        }
 
         internal DownloadProgressBar()
         {
@@ -549,7 +555,7 @@ internal sealed partial class LauncherForm
                 e.Graphics.Restore(clip);
             }
 
-            if (Marker is Bitmap image)
+            if (marker is Bitmap image)
                 e.Graphics.DrawImage(image, new Rectangle(markerX - markerSize / 2,
                     (Height - markerSize) / 2, markerSize, markerSize));
         }
@@ -559,7 +565,7 @@ internal sealed partial class LauncherForm
             if (disposing)
             {
                 animation.Dispose();
-                Marker?.Dispose();
+                marker?.Dispose();
             }
             base.Dispose(disposing);
         }

@@ -228,13 +228,16 @@ internal sealed partial class LauncherForm : Form
 
     private void OpenGame(string selectedBrowser, int route, bool direct)
     {
+        CancellationTokenSource? pending = null;
         try
         {
             string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV3");
             Directory.CreateDirectory(profile);
             loginWatcher?.Cancel();
             var start = BrowserProcess(selectedBrowser, profile);
-            string? windowTitle = null;
+            LoginHandoff.Attempt? login = null;
+            string account = "";
+            string? passwordToSave = null;
             string destination = Entrances[route].Url;
             try
             {
@@ -250,10 +253,16 @@ internal sealed partial class LauncherForm : Form
             {
                 try
                 {
-                    var attempt = LoginHandoff.Start(loginAccount.Text.Trim(), loginPassword.Text,
-                        route, Entrances[route].Url, formCancellation.Token);
+                    pending = CancellationTokenSource.CreateLinkedTokenSource(formCancellation.Token);
+                    account = loginAccount.Text.Trim();
+                    string password = loginPassword.Text;
+                    bool remember = rememberPassword.Checked;
+                    var attempt = LoginHandoff.Start(account, password, route, Entrances[route].Url,
+                        remember, pending.Token);
                     destination = attempt.Address;
-                    windowTitle = attempt.WindowTitle;
+                    login = attempt;
+                    if (remember)
+                        passwordToSave = password;
                     start.ArgumentList.Add("--new-window");
                 }
                 catch (System.Net.Sockets.SocketException)
@@ -268,12 +277,25 @@ internal sealed partial class LauncherForm : Form
             }
             start.ArgumentList.Add(destination);
             Process.Start(start)?.Dispose();
-            if (windowTitle is not null)
-                _ = CompleteLoginAsync(windowTitle, selectedBrowser, profile, PortalLogin.MemberUrl(Entrances[route].GameId));
+            if (login is { } attemptToWatch && pending is not null)
+            {
+                loginWatcher = pending;
+                _ = CompleteLoginAsync(attemptToWatch, pending, selectedBrowser, profile,
+                    PortalLogin.MemberUrl(Entrances[route].GameId), account, passwordToSave);
+                pending = null;
+            }
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
         {
             ShowError("無法啟動遊戲瀏覽器。\n" + error.Message);
+        }
+        finally
+        {
+            if (pending is not null)
+            {
+                pending.Cancel();
+                pending.Dispose();
+            }
         }
     }
 
@@ -290,29 +312,43 @@ internal sealed partial class LauncherForm : Form
         return start;
     }
 
-    private async Task CompleteLoginAsync(string title, string browserPath, string profile, string gameUrl)
+    private async Task CompleteLoginAsync(LoginHandoff.Attempt attempt, CancellationTokenSource watcher,
+        string browserPath, string profile, string gameUrl, string account, string? passwordToSave)
     {
-        using var watcher = CancellationTokenSource.CreateLinkedTokenSource(formCancellation.Token);
-        loginWatcher = watcher;
         try
         {
-            if (!await PortalAddressWatcher.WaitForMemberAsync(title, watcher.Token)
-                || watcher.IsCancellationRequested || IsDisposed || Disposing)
-                return;
-            var start = BrowserProcess(browserPath, profile);
-            start.ArgumentList.Add(gameUrl);
-            Process.Start(start)?.Dispose();
-        }
-        catch (OperationCanceledException) when (watcher.IsCancellationRequested) { }
-        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException
-            or InvalidOperationException or System.Runtime.InteropServices.COMException)
-        {
-            Debug.WriteLine("無法自動開啟已選線路。");
+            var opening = OpenMemberLineAsync(attempt.WindowTitle, browserPath, profile, gameUrl, watcher.Token);
+            if (passwordToSave is null)
+                await opening;
+            else
+                await Task.WhenAll(opening, RememberConfirmedLoginAsync(attempt.Confirmed, account, passwordToSave, watcher.Token));
         }
         finally
         {
             if (ReferenceEquals(loginWatcher, watcher))
                 loginWatcher = null;
+            watcher.Cancel();
+            watcher.Dispose();
+        }
+    }
+
+    private async Task OpenMemberLineAsync(string title, string browserPath, string profile, string gameUrl,
+        CancellationToken cancellation)
+    {
+        try
+        {
+            if (!await PortalAddressWatcher.WaitForMemberAsync(title, cancellation)
+                || cancellation.IsCancellationRequested || IsDisposed || Disposing)
+                return;
+            var start = BrowserProcess(browserPath, profile);
+            start.ArgumentList.Add(gameUrl);
+            Process.Start(start)?.Dispose();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException
+            or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Debug.WriteLine("無法自動開啟已選線路。");
         }
     }
 

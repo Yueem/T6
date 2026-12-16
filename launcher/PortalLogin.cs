@@ -20,6 +20,13 @@ internal static class PortalLogin
             WriteIfChanged(Path.Combine(destination, name == "Manifest.json" ? "manifest.json" : name), resource);
         }
 
+        foreach (string name in new[] { "LoginHandoff.css", "Backdrop.jpg" })
+        {
+            using var resource = assembly.GetManifestResourceStream($"T6Launcher.{name}")
+                ?? throw new IOException("登入畫面檔案缺失。");
+            WriteIfChanged(Path.Combine(destination, name), resource);
+        }
+
         var data = System.Text.Encoding.UTF8.GetBytes("const T6_ROUTES = "
             + JsonSerializer.Serialize(routes, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
             + ";\n");

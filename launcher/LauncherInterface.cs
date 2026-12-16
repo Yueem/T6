@@ -120,10 +120,10 @@ internal sealed partial class LauncherForm
             Place(mainPanel, choice, 20, 99 + i * 28, 402, 26, 10.5f, FontStyle.Bold);
         }
 
-        Place(mainPanel, LabelWith("帳號", ContentAlignment.MiddleLeft), 20, 240, 194, 16, 8.5f, FontStyle.Bold);
-        Place(mainPanel, LabelWith("密碼", ContentAlignment.MiddleLeft), 228, 240, 194, 16, 8.5f, FontStyle.Bold);
-        Place(mainPanel, new PathField(loginAccount), 20, 257, 194, 28, 10);
-        Place(mainPanel, new PathField(loginPassword), 228, 257, 194, 28, 10);
+        Place(mainPanel, LabelWith("帳號", ContentAlignment.MiddleLeft), 20, 240, 61, 16, 8.5f, FontStyle.Bold);
+        Place(mainPanel, LabelWith("密碼", ContentAlignment.MiddleLeft), 228, 240, 48, 16, 8.5f, FontStyle.Bold);
+        BuildAccountField();
+        BuildPasswordField();
         Place(mainPanel, play, 20, 296, 402, 48, 17, FontStyle.Bold);
         play.Click += async (_, _) => await StartGameAsync();
         AcceptButton = play;
@@ -327,7 +327,7 @@ internal sealed partial class LauncherForm
     private static TextBox LoginBox(string name, bool masked = false) => new()
     {
         AccessibleName = name, BackColor = Ice, ForeColor = Ink, BorderStyle = BorderStyle.None,
-        AutoSize = false, MaxLength = 256, UseSystemPasswordChar = masked, PlaceholderText = "輸入" + name,
+        AutoSize = false, MaxLength = 256, PasswordChar = masked ? PasswordMask : '\0', PlaceholderText = "輸入" + name,
     };
 
     private static void SetStatus(Label label, string text, bool positive = false)
@@ -465,15 +465,19 @@ internal sealed partial class LauncherForm
     private sealed class PathField : Panel
     {
         private readonly TextBox value;
+        private readonly Button? trailingButton;
 
-        internal PathField(TextBox textBox)
+        internal PathField(TextBox textBox, Button? trailingButton = null)
         {
             value = textBox;
+            this.trailingButton = trailingButton;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
                 | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Controls.Add(value);
-            value.GotFocus += (_, _) => Invalidate();
-            value.LostFocus += (_, _) => Invalidate();
+            if (trailingButton is not null)
+                Controls.Add(trailingButton);
+            Enter += (_, _) => Invalidate();
+            Leave += (_, _) => Invalidate();
             value.FontChanged += (_, _) => PerformLayout();
         }
 
@@ -481,9 +485,18 @@ internal sealed partial class LauncherForm
         {
             base.OnLayout(e);
             int padding = Math.Max(4, (int)Math.Round(Height * .37));
+            int textRight = Width - padding;
+            if (trailingButton is not null)
+            {
+                int inset = Math.Max(2, (int)Math.Round(Height * .14));
+                int buttonWidth = (int)Math.Round(Height * 1.17);
+                int buttonLeft = Width - inset - buttonWidth;
+                trailingButton.SetBounds(buttonLeft, inset, buttonWidth, Math.Max(0, Height - 2 * inset));
+                textRight = buttonLeft - inset;
+            }
             int textHeight = Math.Min(value.PreferredHeight, Height);
             value.SetBounds(padding, (Height - textHeight) / 2,
-                Math.Max(0, Width - padding * 2), textHeight);
+                Math.Max(0, textRight - padding), textHeight);
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -495,8 +508,8 @@ internal sealed partial class LauncherForm
             var bounds = Rectangle.Inflate(ClientRectangle, -1, -1);
             using var outline = RoundedOutline(bounds, Math.Max(2, Height * 2 / 3));
             using var fill = new SolidBrush(Ice);
-            using var edge = new Pen(value.Focused ? Cyan : Color.FromArgb(132, 188, 221),
-                value.Focused ? 1.6f : 1f);
+            using var edge = new Pen(ContainsFocus ? Cyan : Color.FromArgb(132, 188, 221),
+                ContainsFocus ? 1.6f : 1f);
             e.Graphics.FillPath(fill, outline);
             e.Graphics.DrawPath(edge, outline);
         }
@@ -523,7 +536,10 @@ internal sealed partial class LauncherForm
         {
             if (Width < 2 || Height < 2)
                 return;
-            DashboardPanel.PaintBeneath(this, e.Graphics);
+            if (Parent is PathField)
+                e.Graphics.Clear(Ice);
+            else
+                DashboardPanel.PaintBeneath(this, e.Graphics);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var top = primary && Enabled ? Color.FromArgb(19, hovered ? 124 : 111, 203) : Color.FromArgb(245, 253, 255);
             var bottom = primary && Enabled ? Color.FromArgb(4, 74, 152)

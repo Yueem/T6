@@ -15,6 +15,8 @@ internal static class DesktopShortcut
         string? executable = Environment.ProcessPath;
         if (executable is null)
             return;
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, ".t6-installed")))
+            return;
 
         try
         {

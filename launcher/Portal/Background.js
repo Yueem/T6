@@ -7,18 +7,23 @@ const flows = new Map();
 function setStage(tabId, flow, stage, timeoutMs) {
     clearTimeout(flow.timer);
     flow.stage = stage;
-    flow.timer = timeoutMs === undefined ? undefined : setTimeout(() => finish(tabId, true), timeoutMs);
+    flow.timer = timeoutMs === undefined ? undefined : setTimeout(() => finish(tabId, "timeout"), timeoutMs);
 }
 
-function finish(tabId, useFallback) {
+function finish(tabId, reason) {
     const flow = flows.get(tabId);
     if (!flow) return;
     clearTimeout(flow.timer);
     flows.delete(tabId);
-    if (useFallback) {
-        const url = chrome.runtime.getURL("Start.html") + "?fallback=" + flow.route;
+    if (reason) {
+        const url = chrome.runtime.getURL("Start.html") + "?fallback=" + flow.route + "&reason=" + reason;
         chrome.tabs.update(tabId, {url}, () => { void chrome.runtime.lastError; });
         return;
+    }
+
+    if (flow.confirm && flow.originalPost) {
+        fetch(flow.confirm, {method: "POST", headers: {"X-T6-Login": flow.token}, credentials: "omit"})
+            .catch(() => {});
     }
 
     chrome.tabs.create({
@@ -30,7 +35,7 @@ function finish(tabId, useFallback) {
 }
 
 function completeMemberPage(tabId, flow) {
-    if (flow.memberResponse && flow.memberDocument && flow.didSubmit) finish(tabId, false);
+    if (flow.memberResponse && flow.memberDocument && flow.didSubmit) finish(tabId);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -43,7 +48,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (from.protocol !== "http:" || from.hostname !== "127.0.0.1" || !from.port || !match
             || !Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
         const flow = {route: message.route, windowId: sender.tab.windowId,
-            memberResponse: false, memberDocument: false, didSubmit: false};
+            memberResponse: false, memberDocument: false, didSubmit: false, originalPost: false,
+            origin: from.origin, token: match[1],
+            confirm: message.remember === true ? from.origin + "/confirmed/" + match[1] : null};
         flows.set(tabId, flow);
         setStage(tabId, flow, "filling", 15000);
         return;
@@ -57,6 +64,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         completeMemberPage(tabId, flow);
     } else if (from.pathname === "/" || from.pathname === "/index.do") {
         if (flow.stage === "submitted" && message.invalid === true) {
+            flow.originalPost = false;
             setStage(tabId, flow, "waiting");
             reply({retry: true});
         }
@@ -69,6 +77,10 @@ chrome.webRequest.onBeforeRequest.addListener(details => {
     flow.memberResponse = false;
     flow.memberDocument = false;
     if (details.method === "POST" && new URL(details.url).pathname === "/index.do") {
+        if (flow.didSubmit)
+            flow.originalPost = false;
+        else
+            flow.originalPost = details.initiator === flow.origin;
         flow.didSubmit = true;
         setStage(details.tabId, flow, "submitted", 20000);
     }
@@ -79,7 +91,9 @@ chrome.webRequest.onHeadersReceived.addListener(details => {
     if (!flow) return;
     if ((flow.stage === "filling" || flow.stage === "submitted") &&
         (details.statusCode >= 500 || details.statusCode === 408 || details.statusCode === 429)) {
-        finish(details.tabId, true);
+        const reason = details.statusCode === 408 ? "timeout"
+            : details.statusCode === 429 ? "busy" : "server";
+        finish(details.tabId, reason);
         return;
     }
     if ((details.statusCode >= 200 && details.statusCode < 300 || details.statusCode === 304) &&
@@ -92,7 +106,7 @@ chrome.webRequest.onHeadersReceived.addListener(details => {
 chrome.webRequest.onErrorOccurred.addListener(details => {
     const flow = flows.get(details.tabId);
     if (flow && (flow.stage === "filling" || flow.stage === "submitted") && details.error !== "net::ERR_ABORTED")
-        finish(details.tabId, true);
+        finish(details.tabId, "network");
 }, portalRequests);
 
 chrome.tabs.onRemoved.addListener(tabId => {

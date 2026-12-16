@@ -9,42 +9,77 @@ internal static class LoginHandoff
 {
     internal const string PortalHome = "http://www.zhaijidi.com/";
     private const string PortalAction = PortalHome + "index.do";
+    private const int AutoSubmitDelayMilliseconds = 2200;
+    private static readonly Lazy<(string Css, string Backdrop)> Theme = new(LoadTheme);
 
-    internal readonly record struct Attempt(string Address, string WindowTitle);
+    internal readonly record struct Attempt(string Address, string WindowTitle, Task<bool> Confirmed);
 
-    internal static Attempt Start(string account, string password, int route, string directUrl, CancellationToken cancellation)
+    internal static Attempt Start(string account, string password, int route, string directUrl,
+        bool remember, CancellationToken cancellation)
     {
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         string windowTitle = "第六大陸登入 " + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
+        var (css, backdrop) = Theme.Value;
         var page = Encoding.UTF8.GetBytes($$"""
-            <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+            <!doctype html>
+            <html lang="zh-Hant">
+            <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>{{windowTitle}}</title>
-            <style>body{background:#e9f7ff;color:#143d68;font:16px 'Microsoft JhengHei UI',sans-serif;margin:12vh auto;max-width:440px;padding:24px}a{color:#005b9f}</style>
-            </head><body><main id="t6-login-bridge" data-route="{{route}}">
-            <h1>正在登入第六大陸</h1><p>瀏覽器將送出你在啟動器填寫的資料。</p>
-            <form id="t6-login-form" method="post" action="{{PortalAction}}" autocomplete="off">
-              <input type="hidden" name="game" value="">
-              <input type="hidden" name="username" value="{{WebUtility.HtmlEncode(account)}}">
-              <input type="hidden" name="password" value="{{WebUtility.HtmlEncode(password)}}">
-              <button type="submit">登入</button>
-            </form>
-            <p><a href="{{PortalHome}}">前往官網手動登入</a> · <a href="{{WebUtility.HtmlEncode(directUrl)}}">直接開啟遊戲線路</a></p>
+            <style>{{css}}</style>
+            </head>
+            <body>
+            <main class="scene" id="t6-login-bridge" data-route="{{route}}" data-remember="{{(remember ? "yes" : "no")}}">
+              <img class="backdrop" src="data:image/jpeg;base64,{{backdrop}}" alt="">
+              <section class="login-card" aria-labelledby="login-title">
+                <h1 id="login-title">正在登入第六大陸</h1>
+                <p class="status" id="login-status" role="status">正在準備送出登入表單…</p>
+                <div class="progress" role="progressbar" aria-label="登入進度"
+                     style="--prepare-time: {{AutoSubmitDelayMilliseconds}}ms"><span></span></div>
+                <form id="t6-login-form" method="post" action="{{PortalAction}}" autocomplete="off">
+                  <input type="hidden" name="game" value="">
+                  <input type="hidden" name="username" value="{{WebUtility.HtmlEncode(account)}}">
+                  <input type="hidden" name="password" value="{{WebUtility.HtmlEncode(password)}}">
+                  <button class="primary" type="submit">立即登入</button>
+                </form>
+                <nav class="alternatives" aria-label="其他登入方式">
+                  <a href="{{PortalHome}}">前往官網手動登入</a>
+                  <a href="{{WebUtility.HtmlEncode(directUrl)}}">直接開啟遊戲</a>
+                </nav>
+              </section>
             </main>
             <script nonce="{{token}}">
             const form = document.getElementById("t6-login-form");
+            const button = form.querySelector("button");
             let sent = false;
+            function clearFields() {
+                for (const input of form.querySelectorAll("input")) input.value = "";
+            }
             function submitOnce(event) {
                 if (event) event.preventDefault();
                 if (sent) return;
                 sent = true;
-                form.querySelector("button").disabled = true;
+                document.getElementById("t6-login-bridge").classList.add("is-submitting");
+                button.disabled = true;
+                button.textContent = "登入中…";
+                document.getElementById("login-status").textContent = "正在等待官網回應…";
                 HTMLFormElement.prototype.submit.call(form);
-                for (const input of form.querySelectorAll("input")) input.value = "";
+                clearFields();
             }
             form.addEventListener("submit", submitOnce);
-            setTimeout(submitOnce, 2200);
+            const autoSubmit = setTimeout(submitOnce, {{AutoSubmitDelayMilliseconds}});
+            for (const link of document.querySelectorAll(".alternatives a")) {
+                link.addEventListener("click", event => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    clearTimeout(autoSubmit);
+                    sent = true;
+                    clearFields();
+                });
+            }
             </script>
-            </body></html>
+            </body>
+            </html>
             """);
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -56,15 +91,26 @@ internal static class LoginHandoff
         }
 
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        _ = ServeAsync(listener, port, token, page, cancellation);
-        return new Attempt($"http://127.0.0.1:{port}/start/{token}", windowTitle);
+        return new Attempt($"http://127.0.0.1:{port}/start/{token}", windowTitle,
+            ServeAsync(listener, port, token, page, remember, cancellation));
     }
 
-    private static async Task ServeAsync(TcpListener listener, int port, string token, byte[] page,
-        CancellationToken cancellation)
+    private static (string Css, string Backdrop) LoadTheme()
+    {
+        var assembly = typeof(LoginHandoff).Assembly;
+        using var style = new StreamReader(assembly.GetManifestResourceStream("T6Launcher.LoginHandoff.css")!);
+        using var image = assembly.GetManifestResourceStream("T6Launcher.Backdrop.jpg")!;
+        using var buffer = new MemoryStream();
+        image.CopyTo(buffer);
+        return (style.ReadToEnd(), Convert.ToBase64String(buffer.ToArray()));
+    }
+
+    private static async Task<bool> ServeAsync(TcpListener listener, int port, string token, byte[] page,
+        bool remember, CancellationToken cancellation)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         lifetime.CancelAfter(TimeSpan.FromSeconds(20));
+        bool pageServed = false;
         try
         {
             for (int attempt = 0; attempt < 8; attempt++)
@@ -78,8 +124,16 @@ internal static class LoginHandoff
                     using var stream = connection.GetStream();
                     string request = await ReadHeadersAsync(stream, requestTimeout.Token).ConfigureAwait(false);
                     string[] lines = request.Split("\r\n");
-                    if (lines[0] != $"GET /start/{token} HTTP/1.1"
-                        || !HasHeader(lines, "Host", $"127.0.0.1:{port}")
+                    bool correctHost = HasHeader(lines, "Host", $"127.0.0.1:{port}");
+                    if (pageServed && correctHost && lines[0] == $"POST /confirmed/{token} HTTP/1.1"
+                        && HasHeader(lines, "X-T6-Login", token))
+                    {
+                        await stream.WriteAsync("HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"u8.ToArray(),
+                            requestTimeout.Token).ConfigureAwait(false);
+                        return true;
+                    }
+
+                    if (pageServed || !correctHost || lines[0] != $"GET /start/{token} HTTP/1.1"
                         || (lines.Any(line => line.StartsWith("Sec-Fetch-Mode:", StringComparison.OrdinalIgnoreCase))
                             && !HasHeader(lines, "Sec-Fetch-Mode", "navigate")))
                     {
@@ -93,16 +147,20 @@ internal static class LoginHandoff
                         + "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"
                         + "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
                         + $"Content-Security-Policy: default-src 'none'; script-src 'nonce-{token}'; "
-                        + $"style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action {PortalHome.TrimEnd('/')}\r\n"
+                        + $"style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action {PortalHome.TrimEnd('/')}\r\n"
                         + $"Content-Length: {page.Length}\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(response, requestTimeout.Token).ConfigureAwait(false);
                     await stream.WriteAsync(page, requestTimeout.Token).ConfigureAwait(false);
-                    return;
+                    CryptographicOperations.ZeroMemory(page);
+                    if (!remember)
+                        return false;
+                    pageServed = true;
+                    lifetime.CancelAfter(TimeSpan.FromSeconds(30));
                 }
                 catch (Exception error) when (error is IOException or OperationCanceledException)
                 {
                     if (claimed || lifetime.IsCancellationRequested)
-                        return;
+                        return false;
                 }
             }
         }
@@ -115,6 +173,7 @@ internal static class LoginHandoff
             listener.Stop();
             CryptographicOperations.ZeroMemory(page);
         }
+        return false;
     }
 
     private static bool HasHeader(string[] lines, string name, string value) =>

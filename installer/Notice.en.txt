@@ -1,0 +1,9 @@
+﻿T6 Launcher usage notice
+
+T6 Launcher is an unofficial fan project. Setup installs the launcher in the folder you choose and creates shortcuts and an uninstaller.
+
+The first time you select Start Game, the launcher downloads and verifies the required version of 360 Extreme Browser (360Chrome) and the Adobe Flash Player component. It keeps them in the launcher folder and does not set 360Chrome as your Windows default browser.
+
+The required browser and Flash are legacy software intended for this game. The game's sign-in form sends data over HTTP. Close setup if you do not agree to use these components.
+
+When uninstalling, you can also choose to delete the accounts and passwords saved by the launcher.

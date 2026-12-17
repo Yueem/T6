@@ -12,7 +12,8 @@ internal static class LoginHandoff
     private const int AutoSubmitDelayMilliseconds = 2200;
     private static readonly Lazy<(string Css, string Backdrop)> Theme = new(LoadTheme);
 
-    internal readonly record struct Attempt(string Address, string WindowTitle, Task<bool> Confirmed);
+    internal readonly record struct Result(bool MemberReached, bool TabOpened, bool SaveEligible);
+    internal readonly record struct Attempt(string Address, string WindowTitle, Task<Result> Report);
 
     internal static Attempt Start(string account, string password, int route, string directUrl,
         bool remember, CancellationToken cancellation)
@@ -105,11 +106,11 @@ internal static class LoginHandoff
         return (style.ReadToEnd(), Convert.ToBase64String(buffer.ToArray()));
     }
 
-    private static async Task<bool> ServeAsync(TcpListener listener, int port, string token, byte[] page,
+    private static async Task<Result> ServeAsync(TcpListener listener, int port, string token, byte[] page,
         bool remember, CancellationToken cancellation)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        lifetime.CancelAfter(TimeSpan.FromSeconds(20));
+        lifetime.CancelAfter(TimeSpan.FromSeconds(45));
         bool pageServed = false;
         try
         {
@@ -125,12 +126,13 @@ internal static class LoginHandoff
                     string request = await ReadHeadersAsync(stream, requestTimeout.Token).ConfigureAwait(false);
                     string[] lines = request.Split("\r\n");
                     bool correctHost = HasHeader(lines, "Host", $"127.0.0.1:{port}");
-                    if (pageServed && correctHost && lines[0] == $"POST /confirmed/{token} HTTP/1.1"
+                    if (pageServed && correctHost && lines[0] == $"POST /result/{token} HTTP/1.1"
                         && HasHeader(lines, "X-T6-Login", token))
                     {
                         await stream.WriteAsync("HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"u8.ToArray(),
                             requestTimeout.Token).ConfigureAwait(false);
-                        return true;
+                        return new Result(true, HasHeader(lines, "X-T6-Opened", "yes"),
+                            remember && HasHeader(lines, "X-T6-Save", "yes"));
                     }
 
                     if (pageServed || !correctHost || lines[0] != $"GET /start/{token} HTTP/1.1"
@@ -152,15 +154,13 @@ internal static class LoginHandoff
                     await stream.WriteAsync(response, requestTimeout.Token).ConfigureAwait(false);
                     await stream.WriteAsync(page, requestTimeout.Token).ConfigureAwait(false);
                     CryptographicOperations.ZeroMemory(page);
-                    if (!remember)
-                        return false;
                     pageServed = true;
-                    lifetime.CancelAfter(TimeSpan.FromSeconds(30));
+                    lifetime.CancelAfter(TimeSpan.FromSeconds(45));
                 }
                 catch (Exception error) when (error is IOException or OperationCanceledException)
                 {
                     if (claimed || lifetime.IsCancellationRequested)
-                        return false;
+                        return default;
                 }
             }
         }
@@ -173,7 +173,7 @@ internal static class LoginHandoff
             listener.Stop();
             CryptographicOperations.ZeroMemory(page);
         }
-        return false;
+        return default;
     }
 
     private static bool HasHeader(string[] lines, string name, string value) =>

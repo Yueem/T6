@@ -7,7 +7,21 @@ const incorrect = /帳號|賬號|账号|帐号|密碼|密码/.test(message)
     && /錯誤|错误|不正確|不正确|不對|不对|不存在/.test(message);
 
 chrome.runtime.sendMessage({type: "document", invalid: incorrect}, response => {
-    if (chrome.runtime.lastError || !response || !response.retry || !errorSlot) return;
+    if (chrome.runtime.lastError || !response) return;
+    if (response.memberUrl) {
+        const link = document.createElement("a");
+        link.href = response.memberUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "開啟啟動器選定的線路 ↗";
+        Object.assign(link.style, {
+            position: "fixed", right: "18px", bottom: "18px", zIndex: "2147483647",
+            padding: "10px 16px", borderRadius: "12px", background: "#0b5b9d",
+            color: "white", fontSize: "14px", fontWeight: "bold", textDecoration: "none"
+        });
+        document.body.appendChild(link);
+    }
+    if (!response.retry || !errorSlot) return;
     errorSlot.setAttribute("role", "alert");
     errorSlot.textContent = "帳號或密碼錯誤。請確認大小寫後重新輸入。";
     Object.assign(errorSlot.style, {

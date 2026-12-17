@@ -21,21 +21,22 @@ function finish(tabId, reason) {
         return;
     }
 
-    if (flow.confirm && flow.originalPost) {
-        fetch(flow.confirm, {method: "POST", headers: {"X-T6-Login": flow.token}, credentials: "omit"})
+    function report(opened) {
+        const save = flow.remember && flow.originalPost && flow.didSubmit && flow.memberResponse;
+        fetch(flow.origin + "/result/" + flow.token, {method: "POST", credentials: "omit",
+            headers: {"X-T6-Login": flow.token, "X-T6-Opened": opened ? "yes" : "no", "X-T6-Save": save ? "yes" : "no"}})
             .catch(() => {});
     }
 
-    chrome.tabs.create({
-        url: T6_ROUTES[flow.route].member,
-        windowId: flow.windowId,
-        openerTabId: tabId,
-        active: true
-    }, () => { void chrome.runtime.lastError; });
-}
-
-function completeMemberPage(tabId, flow) {
-    if (flow.memberResponse && flow.memberDocument && flow.didSubmit) finish(tabId);
+    const url = T6_ROUTES[flow.route].member;
+    chrome.tabs.create({url, windowId: flow.windowId, openerTabId: tabId, active: true}, tab => {
+        if (chrome.runtime.lastError || !tab) {
+            chrome.tabs.create({url, windowId: flow.windowId, active: true},
+                retry => report(!chrome.runtime.lastError && !!retry));
+        } else {
+            report(true);
+        }
+    });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -48,20 +49,22 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (from.protocol !== "http:" || from.hostname !== "127.0.0.1" || !from.port || !match
             || !Number.isInteger(message.route) || !T6_ROUTES[message.route] || flows.has(tabId)) return;
         const flow = {route: message.route, windowId: sender.tab.windowId,
-            memberResponse: false, memberDocument: false, didSubmit: false, originalPost: false,
+            memberResponse: false, didSubmit: false, originalPost: false,
             origin: from.origin, token: match[1],
-            confirm: message.remember === true ? from.origin + "/confirmed/" + match[1] : null};
+            remember: message.remember === true};
         flows.set(tabId, flow);
-        setStage(tabId, flow, "filling", 15000);
+        setStage(tabId, flow, "filling", 30000);
         return;
     }
 
     const flow = flows.get(tabId);
     if (!flow || from.origin !== portal || message.type !== "document") return;
     if (from.pathname === "/user/index.do") {
-        if (!flow.didSubmit) return;
-        flow.memberDocument = true;
-        completeMemberPage(tabId, flow);
+        // The login tab has committed the member document. A cached or redirected load
+        // can omit a webRequest event on older Chromium builds.
+        flow.windowId = sender.tab.windowId;
+        reply({memberUrl: T6_ROUTES[flow.route].member});
+        finish(tabId);
     } else if (from.pathname === "/" || from.pathname === "/index.do") {
         if (flow.stage === "submitted" && message.invalid === true) {
             flow.originalPost = false;
@@ -75,14 +78,13 @@ chrome.webRequest.onBeforeRequest.addListener(details => {
     const flow = flows.get(details.tabId);
     if (!flow) return;
     flow.memberResponse = false;
-    flow.memberDocument = false;
     if (details.method === "POST" && new URL(details.url).pathname === "/index.do") {
         if (flow.didSubmit)
             flow.originalPost = false;
         else
             flow.originalPost = details.initiator === flow.origin;
         flow.didSubmit = true;
-        setStage(details.tabId, flow, "submitted", 20000);
+        setStage(details.tabId, flow, "submitted", 35000);
     }
 }, portalRequests);
 
@@ -99,7 +101,6 @@ chrome.webRequest.onHeadersReceived.addListener(details => {
     if ((details.statusCode >= 200 && details.statusCode < 300 || details.statusCode === 304) &&
         new URL(details.url).pathname === "/user/index.do") {
         flow.memberResponse = true;
-        completeMemberPage(details.tabId, flow);
     }
 }, portalRequests);
 

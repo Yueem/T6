@@ -233,6 +233,7 @@ internal sealed partial class LauncherForm : Form
         {
             string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV3");
             Directory.CreateDirectory(profile);
+            PrepareFirstRunMarker(profile);
             loginWatcher?.Cancel();
             var start = BrowserProcess(selectedBrowser, profile);
             LoginHandoff.Attempt? login = null;
@@ -312,16 +313,33 @@ internal sealed partial class LauncherForm : Form
         return start;
     }
 
+    private static void PrepareFirstRunMarker(string profile)
+    {
+        // Chromium looks for this marker in the user-data directory, before loading a profile.
+        // Only seed it for a new game browser profile.
+        string marker = Path.Combine(profile, "First Run");
+        if (File.Exists(marker) || File.Exists(Path.Combine(profile, "Local State")))
+            return;
+        try
+        {
+            using var file = File.Open(marker, FileMode.CreateNew);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine("無法寫入遊戲瀏覽器的首次啟動標記。");
+        }
+    }
+
     private async Task CompleteLoginAsync(LoginHandoff.Attempt attempt, CancellationTokenSource watcher,
         string browserPath, string profile, string gameUrl, string account, string? passwordToSave)
     {
         try
         {
-            var opening = OpenMemberLineAsync(attempt.WindowTitle, browserPath, profile, gameUrl, watcher.Token);
+            var opening = OpenMemberLineAsync(attempt, browserPath, profile, gameUrl, watcher.Token);
             if (passwordToSave is null)
                 await opening;
             else
-                await Task.WhenAll(opening, RememberConfirmedLoginAsync(attempt.Confirmed, account, passwordToSave, watcher.Token));
+                await Task.WhenAll(opening, RememberConfirmedLoginAsync(attempt.Report, account, passwordToSave, watcher.Token));
         }
         finally
         {
@@ -332,12 +350,24 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
-    private async Task OpenMemberLineAsync(string title, string browserPath, string profile, string gameUrl,
+    private async Task OpenMemberLineAsync(LoginHandoff.Attempt attempt, string browserPath, string profile, string gameUrl,
         CancellationToken cancellation)
     {
+        using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         try
         {
-            if (!await PortalAddressWatcher.WaitForMemberAsync(title, cancellation)
+            var member = PortalAddressWatcher.WaitForMemberAsync(attempt.WindowTitle, observation.Token);
+            var first = await Task.WhenAny(member, attempt.Report);
+            if (first == member)
+            {
+                if (await member)
+                    await Task.WhenAny(attempt.Report, Task.Delay(800, cancellation));
+                else
+                    await attempt.Report;
+            }
+
+            var report = attempt.Report.IsCompletedSuccessfully ? attempt.Report.Result : default;
+            if (report.TabOpened || (!report.MemberReached && !await member)
                 || cancellation.IsCancellationRequested || IsDisposed || Disposing)
                 return;
             var start = BrowserProcess(browserPath, profile);
@@ -350,6 +380,7 @@ internal sealed partial class LauncherForm : Form
         {
             Debug.WriteLine("無法自動開啟已選線路。");
         }
+        finally { observation.Cancel(); }
     }
 
     private async Task BrowserInstallClickedAsync()

@@ -101,10 +101,10 @@ internal sealed partial class LauncherForm
         rememberPassword.Checked = false;
     }
 
-    private async Task RememberConfirmedLoginAsync(Task<bool> confirmed, string account, string password,
+    private async Task RememberConfirmedLoginAsync(Task<LoginHandoff.Result> confirmed, string account, string password,
         CancellationToken cancellation)
     {
-        if (!await confirmed || cancellation.IsCancellationRequested || IsDisposed || Disposing || !rememberPassword.Checked)
+        if (!(await confirmed).SaveEligible || cancellation.IsCancellationRequested || IsDisposed || Disposing || !rememberPassword.Checked)
             return;
         try { SavedLogins.Save(account, password); }
         catch (Exception error) when (IsSavedLoginError(error))

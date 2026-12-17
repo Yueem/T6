@@ -35,16 +35,17 @@ internal static class PortalAddressWatcher
         {
             cancellation.ThrowIfCancellationRequested();
             if (handle == IntPtr.Zero)
-            {
                 handle = FindStartupWindow(title);
-                if (handle == IntPtr.Zero && elapsed.Elapsed > TimeSpan.FromSeconds(12))
-                    return false;
-            }
 
             if (handle != IntPtr.Zero)
             {
                 if (!IsWindow(handle))
-                    return false;
+                {
+                    handle = IntPtr.Zero;
+                    addressBar = null;
+                    onMemberPageSince = null;
+                    continue;
+                }
 
                 string? address = null;
                 try
@@ -70,10 +71,8 @@ internal static class PortalAddressWatcher
                 }
                 else
                 {
+                    // Another tab, including the browser tour, can temporarily own the address bar.
                     onMemberPageSince = null;
-                    if (TryParseAddress(address, out var other) && other.Host != PortalHost
-                        && other.Host != "127.0.0.1")
-                        return false;
                 }
             }
 

@@ -10,7 +10,7 @@ SetCompressor lzma
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.3.9"
+!define VERSION "0.4.0"
 !define PRODUCT "第六大陸啟動器"
 !define SETTINGS_KEY "Software\T6LauncherSetup"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\T6Launcher"

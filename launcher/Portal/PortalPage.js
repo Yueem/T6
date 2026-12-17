@@ -13,7 +13,7 @@ chrome.runtime.sendMessage({type: "document", invalid: incorrect}, response => {
         link.href = response.memberUrl;
         link.target = "_blank";
         link.rel = "noopener";
-        link.textContent = "開啟啟動器選定的線路 ↗";
+        link.textContent = t6Text("開啟啟動器選定的線路 ↗");
         Object.assign(link.style, {
             position: "fixed", right: "18px", bottom: "18px", zIndex: "2147483647",
             padding: "10px 16px", borderRadius: "12px", background: "#0b5b9d",
@@ -23,7 +23,7 @@ chrome.runtime.sendMessage({type: "document", invalid: incorrect}, response => {
     }
     if (!response.retry || !errorSlot) return;
     errorSlot.setAttribute("role", "alert");
-    errorSlot.textContent = "帳號或密碼錯誤。請確認大小寫後重新輸入。";
+    errorSlot.textContent = t6Text("帳號或密碼錯誤。請確認大小寫後重新輸入。");
     Object.assign(errorSlot.style, {
         padding: "6px 8px",
         borderRadius: "6px",

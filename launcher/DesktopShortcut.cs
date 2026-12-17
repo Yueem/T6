@@ -40,7 +40,7 @@ internal static class DesktopShortcut
 
             try
             {
-                foreach (string name in new[] { "第六大陸.lnk", "第六大陸（T6 Launcher）.lnk" })
+                foreach (string name in new[] { T("第六大陸.lnk"), T("第六大陸（T6 Launcher）.lnk") })
                 {
                     if (!TrySave((dynamic)shell, Path.Combine(desktop, name), executable))
                         continue;
@@ -73,14 +73,14 @@ internal static class DesktopShortcut
             {
                 if (string.Equals((string)shortcut.TargetPath, executable, StringComparison.OrdinalIgnoreCase))
                     return true;
-                if ((string)shortcut.Description != Description)
+                if ((string)shortcut.Description != Description && (string)shortcut.Description != T(Description))
                     return false;
             }
 
             shortcut.TargetPath = executable;
             shortcut.WorkingDirectory = Path.GetDirectoryName(executable)!;
             shortcut.IconLocation = executable + ",0";
-            shortcut.Description = Description;
+            shortcut.Description = T(Description);
             shortcut.Save();
             return true;
         }

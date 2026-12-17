@@ -16,21 +16,20 @@ internal sealed partial class LauncherForm
     private readonly Label networkStatus = LabelWith("");
     private readonly Label setupHint = LabelWith("", ContentAlignment.MiddleLeft);
     private readonly Label firstRunHint = LabelWith("");
-    private readonly TextBox loginAccount = LoginBox("帳號");
-    private readonly TextBox loginPassword = LoginBox("密碼", masked: true);
+    private readonly TextBox loginAccount = LoginBox(T("帳號"));
+    private readonly TextBox loginPassword = LoginBox(T("密碼"), masked: true);
     private readonly DownloadProgressBar downloadBar = new();
-    private readonly SettingsButton openInstallFolder = new() { Text = "開啟安裝檔資料夾" };
-    private readonly SettingsButton openBrowserFolder = new() { Text = "開啟瀏覽器資料夾" };
-    private readonly LinkLabel settingsBack = Link("返回主畫面");
-    private readonly TextBox installedBrowserPath = PathBox("已安裝的瀏覽器位置");
-    private readonly SettingsButton configure = new() { Text = "設定 Flash" };
-    private readonly SettingsButton detectBrowserButton = new() { Text = "重新偵測" };
-    private readonly SettingsButton browserInstall = new(primary: true) { Text = "下載指定瀏覽器" };
-    private readonly LinkLabel directPlay = Link("直接進入遊戲");
-    private readonly PlayButton play = new() { Text = "▶  開始遊戲" };
-    private readonly LinkLabel retest = Link("重新測試");
-    private readonly LinkLabel settings = Link("設定");
-    private readonly LinkLabel repair = Link("修復遊戲");
+    private readonly SettingsButton openInstallFolder = new() { Text = T("開啟安裝檔資料夾") };
+    private readonly SettingsButton openBrowserFolder = new() { Text = T("開啟瀏覽器資料夾") };
+    private readonly LinkLabel settingsBack = Link(T("返回主畫面"));
+    private readonly TextBox installedBrowserPath = PathBox(T("已安裝的瀏覽器位置"));
+    private readonly SettingsButton configure = new() { Text = T("設定 Flash") };
+    private readonly SettingsButton detectBrowserButton = new() { Text = T("重新偵測") };
+    private readonly SettingsButton browserInstall = new(primary: true) { Text = T("下載指定瀏覽器") };
+    private readonly LinkLabel directPlay = Link(T("直接進入遊戲"));
+    private readonly PlayButton play = new() { Text = T("▶  開始遊戲") };
+    private readonly LinkLabel settings = Link(T("設定"));
+    private readonly LinkLabel repair = Link(T("修復遊戲"));
     private readonly RouteChoice[] entranceChoices = new RouteChoice[Entrances.Length];
     private readonly DashboardPanel dashboard = new();
     private readonly Panel mainPanel = new() { BackColor = Color.Transparent };
@@ -47,7 +46,7 @@ internal sealed partial class LauncherForm
 
     private void BuildInterface()
     {
-        Text = "第六大陸啟動器";
+        Text = T("第六大陸啟動器");
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.FromArgb(7, 77, 146);
@@ -98,30 +97,30 @@ internal sealed partial class LauncherForm
 
     private void BuildMainPanel()
     {
-        AddEnvironmentStatus(18, "瀏覽器", browserStatus);
+        AddEnvironmentStatus(18, T("瀏覽器"), browserStatus);
         AddEnvironmentStatus(157, "Flash", flashStatus);
-        AddEnvironmentStatus(296, "網路", networkStatus);
-        SetStatus(networkStatus, "待測試");
+        AddEnvironmentStatus(296, T("網路"), networkStatus);
+        SetStatus(networkStatus, T("待測試"));
         Place(mainPanel, new Panel { BackColor = Color.FromArgb(140, 186, 214) }, 20, 58, 402, 1);
 
-        Place(mainPanel, LabelWith("選擇遊戲線路", ContentAlignment.MiddleLeft), 20, 64, 250, 32, 14, FontStyle.Bold);
-        Place(mainPanel, retest, 322, 65, 100, 30, 10, FontStyle.Bold);
-        retest.TextAlign = ContentAlignment.MiddleRight;
-        retest.Click += async (_, _) => await TestConnectionsAsync();
+        Place(mainPanel, LabelWith(T("選擇遊戲線路"), ContentAlignment.MiddleLeft), 20, 64, 250, 32, 14, FontStyle.Bold);
+        var autoTest = LabelWith(T("開始時自動測速"), ContentAlignment.MiddleRight);
+        autoTest.ForeColor = Muted;
+        Place(mainPanel, autoTest, 275, 65, 147, 30, 10, FontStyle.Bold);
         for (int i = 0; i < Entrances.Length; i++)
         {
             var choice = new RouteChoice
             {
-                Text = Entrances[i].Name, AccessibleDescription = "由啟動器自動選擇",
-                AutoCheck = false, TabStop = false, Checked = i == 0,
+                Text = Entrances[i].Name, AccessibleDescription = T("由啟動器自動選擇"),
+                AutoCheck = false, TabStop = false,
             };
-            choice.SetResult("待測試", false);
+            choice.SetResult(T("待測試"), false);
             entranceChoices[i] = choice;
             Place(mainPanel, choice, 20, 99 + i * 28, 402, 26, 10.5f, FontStyle.Bold);
         }
 
-        Place(mainPanel, LabelWith("帳號", ContentAlignment.MiddleLeft), 20, 240, 61, 16, 8.5f, FontStyle.Bold);
-        Place(mainPanel, LabelWith("密碼", ContentAlignment.MiddleLeft), 228, 240, 48, 16, 8.5f, FontStyle.Bold);
+        Place(mainPanel, LabelWith(T("帳號"), ContentAlignment.MiddleLeft), 20, 240, 61, 16, 8.5f, FontStyle.Bold);
+        Place(mainPanel, LabelWith(T("密碼"), ContentAlignment.MiddleLeft), 228, 240, 48, 16, 8.5f, FontStyle.Bold);
         BuildAccountField();
         BuildPasswordField();
         Place(mainPanel, play, 20, 296, 402, 48, 17, FontStyle.Bold);
@@ -134,7 +133,7 @@ internal sealed partial class LauncherForm
         directPlay.TextAlign = ContentAlignment.MiddleRight;
         directPlay.Click += async (_, _) => await StartGameAsync(direct: true);
 
-        var faq = Link("常見問題");
+        var faq = Link(T("常見問題"));
         Place(mainPanel, settings, 20, 371, 134, 26, 10);
         Place(mainPanel, repair, 154, 371, 134, 26, 10);
         Place(mainPanel, faq, 288, 371, 134, 26, 10);
@@ -148,15 +147,15 @@ internal sealed partial class LauncherForm
                 return;
             if (GameSetup.FlashReady(browser))
             {
-                ShowNotice("環境檢查完成", "瀏覽器與 Flash 已通過檢查。");
+                ShowNotice(T("環境檢查完成"), T("瀏覽器與 Flash 已通過檢查。"));
                 return;
             }
             await ConfigureFlashAsync();
         };
-        faq.Click += (_, _) => ShowNotice("常見問題",
-            "按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以按「直接進入遊戲」開啟同一條線路。\n\n"
-            + "遊戲卡頓：可按「重新測試」，啟動器會重新選擇延遲最低的可靠入口。\n\n"
-            + "指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。");
+        faq.Click += (_, _) => ShowNotice(T("常見問題"),
+            T("按「開始遊戲」後，在啟動器輸入帳密。網站無法完成登入時，啟動器會開啟選中的線路，也可以按「直接進入遊戲」開啟同一條線路。\n\n")
+            + T("每次開始遊戲前，啟動器都會自動測試線路，選擇延遲最低的可靠入口。\n\n")
+            + T("指定瀏覽器與 Flash 已停止安全更新。請只用來開啟遊戲。"));
     }
 
     private void AddEnvironmentStatus(int x, string title, Label status)
@@ -167,21 +166,21 @@ internal sealed partial class LauncherForm
 
     private void BuildSettingsPanel()
     {
-        Place(settingsPanel, LabelWith("遊戲環境設定", ContentAlignment.MiddleLeft), 20, 15, 255, 32, 14, FontStyle.Bold);
+        Place(settingsPanel, LabelWith(T("遊戲環境設定"), ContentAlignment.MiddleLeft), 20, 15, 255, 32, 14, FontStyle.Bold);
         Place(settingsPanel, settingsBack, 305, 15, 116, 32, 10);
         settingsBack.Click += (_, _) => settingsPanel.Hide();
         Place(settingsPanel, setupHint, 20, 50, 402, 45, 10);
         Place(settingsPanel, downloadBar, 20, 96, 402, 35);
         downloadBar.Visible = false;
 
-        Place(settingsPanel, LabelWith("安裝程式儲存位置", ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9, FontStyle.Bold);
-        var installerPath = PathBox("安裝程式儲存位置");
+        Place(settingsPanel, LabelWith(T("安裝程式儲存位置"), ContentAlignment.MiddleLeft), 20, 135, 402, 19, 9, FontStyle.Bold);
+        var installerPath = PathBox(T("安裝程式儲存位置"));
         installerPath.Text = GameSetup.BrowserInstallerPath;
         Place(settingsPanel, new PathField(installerPath), 20, 155, 402, 28, 9);
         openInstallFolder.Click += (_, _) => OpenInstallFolder();
         Place(settingsPanel, openInstallFolder, 20, 186, 151, 23, 8.5f);
 
-        Place(settingsPanel, LabelWith("已安裝的瀏覽器位置", ContentAlignment.MiddleLeft), 20, 214, 402, 19, 9, FontStyle.Bold);
+        Place(settingsPanel, LabelWith(T("已安裝的瀏覽器位置"), ContentAlignment.MiddleLeft), 20, 214, 402, 19, 9, FontStyle.Bold);
         Place(settingsPanel, new PathField(installedBrowserPath), 20, 235, 402, 28, 9);
         openBrowserFolder.Click += (_, _) =>
         {
@@ -198,7 +197,7 @@ internal sealed partial class LauncherForm
         Place(settingsPanel, configure, 20, 315, 174, 36, 10);
         Place(settingsPanel, detectBrowserButton, 300, 315, 122, 36, 10);
         var version = Application.ProductVersion.Split('+')[0];
-        Place(settingsPanel, LabelWith($"v{version} · 非官方玩家製作", ContentAlignment.MiddleRight), 195, 369, 227, 19, 8);
+        Place(settingsPanel, LabelWith(F($"v{version} · 非官方玩家製作"), ContentAlignment.MiddleRight), 195, 369, 227, 19, 8);
     }
 
     private void Place(Control parent, Control control, int x, int y, int width, int height,
@@ -238,7 +237,7 @@ internal sealed partial class LauncherForm
             var key = (points, style);
             if (!scaledFonts.TryGetValue(key, out var font))
             {
-                font = new Font("Microsoft JhengHei UI", (float)(points * fontScale), style);
+                font = new Font(UiFont, (float)(points * fontScale), style);
                 scaledFonts.Add(key, font);
             }
             control.Font = font;
@@ -320,14 +319,14 @@ internal sealed partial class LauncherForm
 
     private static TextBox PathBox(string name) => new()
     {
-        AccessibleName = name + "，可複製", ReadOnly = true, BackColor = Ice, ForeColor = Ink,
+        AccessibleName = name + T("，可複製"), ReadOnly = true, BackColor = Ice, ForeColor = Ink,
         BorderStyle = BorderStyle.None, AutoSize = false,
     };
 
     private static TextBox LoginBox(string name, bool masked = false) => new()
     {
         AccessibleName = name, BackColor = Ice, ForeColor = Ink, BorderStyle = BorderStyle.None,
-        AutoSize = false, MaxLength = 256, PasswordChar = masked ? PasswordMask : '\0', PlaceholderText = "輸入" + name,
+        AutoSize = false, MaxLength = 256, PasswordChar = masked ? PasswordMask : '\0', PlaceholderText = T("輸入") + name,
     };
 
     private static void SetStatus(Label label, string text, bool positive = false)
@@ -338,13 +337,10 @@ internal sealed partial class LauncherForm
 
     private async Task TestConnectionsAsync()
     {
-        if (testingConnections)
-            return;
         testingConnections = true;
-        retest.Enabled = false;
         RefreshStatus();
         foreach (var route in entranceChoices)
-            route.SetResult("測試中…", false);
+            route.SetResult(T("測試中…"), false);
 
         using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
         client.DefaultRequestHeaders.ConnectionClose = true;
@@ -352,7 +348,7 @@ internal sealed partial class LauncherForm
         try
         {
             var results = await LineSampler.RunAsync(client, Entrances.Select(entry => entry.Url).ToArray(),
-                round => SetStatus(networkStatus, $"測試 {round}/{LineSampler.Rounds}"), cancellation);
+                round => SetStatus(networkStatus, F($"測試 {round}/{LineSampler.Rounds}")), cancellation);
             cancellation.ThrowIfCancellationRequested();
 
             int recommended = LineSampler.Choose(results);
@@ -362,19 +358,19 @@ internal sealed partial class LauncherForm
             {
                 entranceChoices[i].Checked = i == automaticallySelectedRoute;
                 var result = results[i];
-                string label = result.StoppedEarly ? "已提前結束" : result.Successes switch
+                string label = result.StoppedEarly ? T("已提前結束") : result.Successes switch
                 {
                     0 => result.LastError,
-                    1 => "僅 1/3 成功",
+                    1 => T("僅 1/3 成功"),
                     2 => $"{result.Median} ms (2/3)",
                     _ => $"{result.Median} ms",
                 };
                 entranceChoices[i].SetResult(label, i == recommended);
             }
             int reliable = results.Count(result => !result.StoppedEarly && result.Successes >= LineSampler.MinimumSuccessfulRounds);
-            string networkSummary = reliable == 0 ? "沒有穩定線路"
-                : results.Any(result => result.StoppedEarly) ? "●  測速完成"
-                : $"●  {reliable}/{results.Length} 可連線";
+            string networkSummary = reliable == 0 ? T("沒有穩定線路")
+                : results.Any(result => result.StoppedEarly) ? T("●  測速完成")
+                : F($"●  {reliable}/{results.Length} 可連線");
             SetStatus(networkStatus, networkSummary, reliable > 0);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -385,10 +381,7 @@ internal sealed partial class LauncherForm
         {
             testingConnections = false;
             if (!cancellation.IsCancellationRequested)
-            {
-                retest.Enabled = true;
                 RefreshStatus();
-            }
         }
     }
 
@@ -592,7 +585,7 @@ internal sealed partial class LauncherForm
             if (progress is null && percent.HasValue)
                 started = Environment.TickCount64;
             percent = progress;
-            AccessibleDescription = progress is int value ? $"{value}%" : "正在準備";
+            AccessibleDescription = progress is int value ? $"{value}%" : T("正在準備");
             RefreshAnimation();
             Invalidate();
         }
@@ -677,7 +670,7 @@ internal sealed partial class LauncherForm
         {
             result = text;
             fastest = isFastest;
-            AccessibleDescription = isFastest ? text + "，推薦線路" : text;
+            AccessibleDescription = isFastest ? text + T("，推薦線路") : text;
             Invalidate();
         }
 
@@ -726,7 +719,7 @@ internal sealed partial class LauncherForm
                 using var badgeShape = RoundedOutline(badge, badge.Height);
                 using var blue = new SolidBrush(Cyan);
                 e.Graphics.FillPath(blue, badgeShape);
-                TextRenderer.DrawText(e.Graphics, "推薦線路", Font, badge, Color.White,
+                TextRenderer.DrawText(e.Graphics, T("推薦線路"), Font, badge, Color.White,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             if (Focused && ShowFocusCues)

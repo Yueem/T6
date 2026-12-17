@@ -10,7 +10,7 @@ internal sealed partial class LauncherForm
     {
         var toggle = new PasswordVisibilityButton();
         var field = new PathField(loginPassword, toggle);
-        var capsWarning = LabelWith("↑ Caps Lock 已開啟", ContentAlignment.MiddleRight);
+        var capsWarning = LabelWith(T("↑ Caps Lock 已開啟"), ContentAlignment.MiddleRight);
         capsWarning.ForeColor = Color.FromArgb(114, 63, 0);
         capsWarning.Visible = false;
         Place(mainPanel, capsWarning, 276, 240, 146, 16, 8.5f, FontStyle.Bold);
@@ -75,7 +75,7 @@ internal sealed partial class LauncherForm
         internal void SetRevealed(bool value)
         {
             revealed = value;
-            AccessibleName = revealed ? "隱藏密碼" : "顯示密碼";
+            AccessibleName = revealed ? T("隱藏密碼") : T("顯示密碼");
             Invalidate();
         }
 

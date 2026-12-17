@@ -20,6 +20,10 @@ body {
 
 .backdrop { display: block; width: 100%; height: auto; }
 
+html[lang="zh-Hans"] body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei UI", sans-serif;
+}
+
 .login-card {
   position: absolute;
   right: 6%;

@@ -10,18 +10,19 @@ SetCompressor lzma
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.4.0"
+!define VERSION "0.4.2"
 !define PRODUCT "第六大陸啟動器"
+!define PRODUCT_HANS "第六大陆启动器"
 !define SETTINGS_KEY "Software\T6LauncherSetup"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\T6Launcher"
-!define DESKTOP_LINK "$DESKTOP\第六大陸啟動器.lnk"
-!define MENU_DIR "$SMPROGRAMS\第六大陸啟動器"
-!define MENU_LINK "${MENU_DIR}\第六大陸啟動器.lnk"
+!define DESKTOP_LINK "$DESKTOP\$ShortcutTitle.lnk"
+!define MENU_DIR "$SMPROGRAMS\$ShortcutTitle"
+!define MENU_LINK "${MENU_DIR}\$ShortcutTitle.lnk"
 !ifndef INSTALLER_OUTPUT
 !define INSTALLER_OUTPUT "../download/T6Launcher-v${VERSION}-Setup-win-x64.exe"
 !endif
 
-Name "${PRODUCT}"
+Name "$(SetupProduct)"
 BrandingText "T6 Launcher v${VERSION}"
 OutFile "${INSTALLER_OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\T6Launcher"
@@ -38,6 +39,10 @@ VIAddVersionKey /LANG=1028 "LegalCopyright" "第六大陸非官方玩家製作"
 Var PreviousInstall
 Var RemoveLoginData
 Var LoginDataCheckbox
+Var LauncherLanguage
+Var SimplifiedChoice
+Var ShortcutTitle
+Var OldShortcutTitle
 
 !macro Stage MESSAGE
   SetDetailsPrint both
@@ -110,6 +115,7 @@ FunctionEnd
 !define MUI_LICENSEPAGE_CHECKBOX
 !define MUI_LICENSEPAGE_CHECKBOX_TEXT "$(AgreeText)"
 !insertmacro MUI_PAGE_LICENSE "$(UsageNotice)"
+Page custom LanguagePage LanguagePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE VerifyDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowInstallProgress
@@ -143,6 +149,9 @@ LicenseLangString UsageNotice ${LANG_ENGLISH} "Notice.en.txt"
 !macroend
 
 !insertmacro Copy3 AgreeText "我已閱讀並同意使用說明" "我已阅读并同意使用说明" "I have read and agree to the usage notice"
+!insertmacro Copy3 SetupProduct "${PRODUCT}" "${PRODUCT_HANS}" "T6 Launcher"
+!insertmacro Copy3 LanguageTitle "選擇啟動器語言" "选择启动器语言" "Choose launcher language"
+!insertmacro Copy3 LanguageSubtitle "這會套用到啟動器和登入畫面。" "这会应用到启动器和登录画面。" "This language will be used by the launcher and sign-in screens."
 !insertmacro Copy3 LaunchText "開啟第六大陸啟動器" "打开第六大陆启动器" "Open T6 Launcher"
 !insertmacro Copy3 UnsupportedText "請使用 64 位元 Windows 10 22H2 或 Windows 11。" "请使用 64 位 Windows 10 22H2 或 Windows 11。" "Use 64-bit Windows 10 22H2 or Windows 11."
 !insertmacro Copy3 MoveText "這個 Windows 帳戶已有一份安裝。若要搬到新位置，請先解除安裝原本的版本。" "此 Windows 帐户已有安装。如需更换位置，请先卸载原版本。" "This Windows account already has an installation. Uninstall it before choosing a different location."
@@ -172,6 +181,7 @@ Function .onInit
   IfSilent 0 +2
     Abort
   SetShellVarContext current
+  StrCpy $LANGUAGE "${LANG_TRADCHINESE}"
   !insertmacro MUI_LANGDLL_DISPLAY
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
@@ -179,6 +189,48 @@ Function .onInit
     Abort
   ${EndIf}
   ReadRegStr $PreviousInstall HKCU "${UNINSTALL_KEY}" "InstallLocation"
+  StrCpy $LauncherLanguage "zh-Hant"
+  ${If} $PreviousInstall != ""
+  ${AndIf} ${FileExists} "$PreviousInstall\.t6-installed"
+    ClearErrors
+    FileOpen $0 "$PreviousInstall\LauncherLanguage.txt" r
+    ${IfNot} ${Errors}
+      FileRead $0 $1
+      FileClose $0
+      ${If} $1 == "zh-Hans"
+        StrCpy $LauncherLanguage "zh-Hans"
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
+FunctionEnd
+
+Function LanguagePage
+  !insertmacro MUI_HEADER_TEXT "$(LanguageTitle)" "$(LanguageSubtitle)"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateRadioButton} 0 8u 100% 16u "繁體中文"
+  Pop $1
+  ${NSD_CreateRadioButton} 0 30u 100% 16u "简体中文"
+  Pop $SimplifiedChoice
+  ${If} $LauncherLanguage == "zh-Hans"
+    ${NSD_Check} $SimplifiedChoice
+  ${Else}
+    ${NSD_Check} $1
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function LanguagePageLeave
+  ${NSD_GetState} $SimplifiedChoice $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $LauncherLanguage "zh-Hans"
+  ${Else}
+    StrCpy $LauncherLanguage "zh-Hant"
+  ${EndIf}
 FunctionEnd
 
 Function VerifyDirectory
@@ -225,7 +277,32 @@ Section "T6 Launcher"
   FileClose $1
   IfErrors install_failed
 
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
+  FileOpen $1 "$INSTDIR\LauncherLanguage.txt" w
+  IfErrors install_failed
+  FileWrite $1 "$LauncherLanguage"
+  FileClose $1
+  IfErrors install_failed
+
+  StrCpy $ShortcutTitle "${PRODUCT}"
+  ${If} $LauncherLanguage == "zh-Hans"
+    StrCpy $ShortcutTitle "${PRODUCT_HANS}"
+  ${EndIf}
+  ReadRegStr $OldShortcutTitle HKCU "${UNINSTALL_KEY}" "ShortcutTitle"
+  ${If} $OldShortcutTitle != "${PRODUCT_HANS}"
+    StrCpy $OldShortcutTitle "${PRODUCT}"
+  ${EndIf}
+  ${If} $OldShortcutTitle != $ShortcutTitle
+    !insertmacro RemoveManagedShortcut "$DESKTOP\$OldShortcutTitle.lnk" "DesktopShortcut"
+    !insertmacro RemoveManagedShortcut "$SMPROGRAMS\$OldShortcutTitle\$OldShortcutTitle.lnk" "StartMenuShortcut"
+    RMDir "$SMPROGRAMS\$OldShortcutTitle"
+    DeleteRegValue HKCU "${UNINSTALL_KEY}" "DesktopShortcut"
+    DeleteRegValue HKCU "${UNINSTALL_KEY}" "StartMenuShortcut"
+  ${EndIf}
+
+  ClearErrors
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "$ShortcutTitle"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "ShortcutTitle" "$ShortcutTitle"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "LauncherLanguage" "$LauncherLanguage"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "T6 Launcher"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
@@ -254,6 +331,12 @@ SectionEnd
 Function un.onInit
   SetShellVarContext current
   !insertmacro MUI_UNGETLANGUAGE
+  ReadRegStr $LauncherLanguage HKCU "${UNINSTALL_KEY}" "LauncherLanguage"
+  ${If} $LauncherLanguage == "zh-Hans"
+    StrCpy $LANGUAGE "${LANG_SIMPCHINESE}"
+  ${ElseIf} $LauncherLanguage == "zh-Hant"
+    StrCpy $LANGUAGE "${LANG_TRADCHINESE}"
+  ${EndIf}
   ReadRegStr $PreviousInstall HKCU "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $PreviousInstall != $INSTDIR
   ${OrIfNot} ${FileExists} "$INSTDIR\.t6-installed"
@@ -261,6 +344,10 @@ Function un.onInit
     Abort
   ${EndIf}
   StrCpy $RemoveLoginData ${BST_UNCHECKED}
+  ReadRegStr $ShortcutTitle HKCU "${UNINSTALL_KEY}" "ShortcutTitle"
+  ${If} $ShortcutTitle != "${PRODUCT_HANS}"
+    StrCpy $ShortcutTitle "${PRODUCT}"
+  ${EndIf}
 FunctionEnd
 
 Function un.DataPage
@@ -306,6 +393,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   DeleteRegKey HKCU "${SETTINGS_KEY}"
   Delete "$INSTDIR\.t6-installed"
+  Delete "$INSTDIR\LauncherLanguage.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   SetDetailsPrint both

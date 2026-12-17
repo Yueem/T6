@@ -22,7 +22,7 @@ internal sealed partial class LauncherForm
         {
             Text = title;
             Icon = owner.Icon;
-            Font = new Font("Microsoft JhengHei UI", 10F);
+            Font = new Font(UiFont, 10F);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -66,7 +66,7 @@ internal sealed partial class LauncherForm
 
             var details = new RichTextBox
             {
-                AccessibleName = "提示內容",
+                AccessibleName = T("提示內容"),
                 Text = message, ReadOnly = true, DetectUrls = false,
                 BackColor = Ice, ForeColor = Ink, BorderStyle = BorderStyle.None,
                 ScrollBars = RichTextBoxScrollBars.Vertical, HideSelection = false,
@@ -84,7 +84,7 @@ internal sealed partial class LauncherForm
             };
             var primary = new SettingsButton(primary: true)
             {
-                Text = confirmation ? "選擇本機 ZIP" : "確定",
+                Text = confirmation ? T("選擇本機 ZIP") : T("確定"),
                 DialogResult = confirmation ? DialogResult.Yes : DialogResult.OK,
                 Location = new Point(width - gutter - (confirmation ? 124 : 90), buttonY),
                 Size = new Size(confirmation ? 124 : 90, 34),
@@ -97,7 +97,7 @@ internal sealed partial class LauncherForm
             {
                 var cancel = new SettingsButton
                 {
-                    Text = "取消", DialogResult = DialogResult.No,
+                    Text = T("取消"), DialogResult = DialogResult.No,
                     Location = new Point(primary.Left - 98, buttonY), Size = new Size(88, 34),
                     Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
                 };

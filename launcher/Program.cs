@@ -8,6 +8,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        ConfigureUiCulture();
         ApplicationConfiguration.Initialize();
         Application.Run(new LauncherForm());
     }
@@ -17,11 +18,11 @@ internal sealed partial class LauncherForm : Form
 {
     private static readonly (string Name, string Url, int GameId)[] Entrances =
     [
-        ("第六大陸", "http://a.center.this6.com/", 1),
-        ("移動入口 T1", "http://t1.7juju.com/", 2),
-        ("移動入口 T6", "http://t6.7juju.com/", 3),
-        ("海外入口 HK", "http://hk.7juju.com/", 4),
-        ("移動入口 T2", "http://t2.7juju.com/", 5),
+        (T("第六大陸"), "http://a.center.this6.com/", 1),
+        (T("移動入口 T1"), "http://t1.7juju.com/", 2),
+        (T("移動入口 T6"), "http://t6.7juju.com/", 3),
+        (T("海外入口 HK"), "http://hk.7juju.com/", 4),
+        (T("移動入口 T2"), "http://t2.7juju.com/", 5),
     ];
 
     private string? browser;
@@ -40,11 +41,7 @@ internal sealed partial class LauncherForm : Form
         BuildInterface();
         FormClosing += (_, args) => args.Cancel = configuring || downloadingBrowser || installingBrowser;
         FormClosed += (_, _) => formCancellation.Cancel();
-        Shown += async (_, _) =>
-        {
-            DesktopShortcut.CreateOnFirstRun();
-            await TestConnectionsAsync();
-        };
+        Shown += (_, _) => DesktopShortcut.CreateOnFirstRun();
         DetectBrowser();
     }
 
@@ -58,23 +55,23 @@ internal sealed partial class LauncherForm : Form
     {
         bool found = browser is not null;
         bool ready = found && GameSetup.FlashReady(browser!);
-        bool busy = configuring || downloadingBrowser || installingBrowser || preparingGame;
-        SetStatus(browserStatus, downloadingBrowser ? "下載中…" : installingBrowser ? "安裝中…" : found ? "●  已安裝" :
-            browserInstaller is not null ? "已下載" : "尚未安裝", found);
-        SetStatus(flashStatus, configuring ? "設定中…" : ready ? "●  已就緒" : "尚未就緒", ready);
-        browserInstall.Text = downloadingBrowser ? "取消下載" :
-            browserInstaller is not null ? "開始安裝" : "下載指定瀏覽器";
+        bool busy = configuring || downloadingBrowser || installingBrowser || preparingGame || testingConnections;
+        SetStatus(browserStatus, downloadingBrowser ? T("下載中…") : installingBrowser ? T("安裝中…") : found ? T("●  已安裝") :
+            browserInstaller is not null ? T("已下載") : T("尚未安裝"), found);
+        SetStatus(flashStatus, configuring ? T("設定中…") : ready ? T("●  已就緒") : T("尚未就緒"), ready);
+        browserInstall.Text = downloadingBrowser ? T("取消下載") :
+            browserInstaller is not null ? T("開始安裝") : T("下載指定瀏覽器");
         setupHint.Text = downloadingBrowser ? browserDownloadStatus :
-            installingBrowser ? "正在安裝。瀏覽器檔案會放到啟動器旁的 Browser 資料夾。" :
+            installingBrowser ? T("正在安裝。瀏覽器檔案會放到啟動器旁的 Browser 資料夾。") :
             configuring ? flashSetupStatus :
-            ready ? "●  遊戲環境已就緒" :
-            found ? "瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。" :
-            browserInstaller is not null ? "按「開始遊戲」即可準備遊戲瀏覽器。" :
-            "按「開始遊戲」，啟動器會協助完成首次設定。";
-        settingsBack.Enabled = !configuring && !preparingGame;
+            ready ? T("●  遊戲環境已就緒") :
+            found ? T("瀏覽器已找到。按「開始遊戲」即可自動設定 Flash。") :
+            browserInstaller is not null ? T("按「開始遊戲」即可準備遊戲瀏覽器。") :
+            T("按「開始遊戲」，啟動器會協助完成首次設定。");
+        settingsBack.Enabled = !configuring && !preparingGame && !testingConnections;
         detectBrowserButton.Enabled = !busy;
         setupHint.ForeColor = ready && !busy ? Green : Ink;
-        settings.Enabled = !preparingGame;
+        settings.Enabled = !preparingGame && !testingConnections;
         repair.Enabled = !busy;
         configure.Enabled = found && !ready && !busy;
         configure.Visible = found && !ready && !downloadingBrowser && !installingBrowser;
@@ -82,15 +79,18 @@ internal sealed partial class LauncherForm : Form
             ? browserDownload?.IsCancellationRequested == false
             : !busy;
         browserInstall.Visible = !found || downloadingBrowser || installingBrowser;
-        play.Enabled = !busy && !testingConnections;
+        play.Enabled = !busy;
         directPlay.Enabled = play.Enabled;
-        play.Text = installingBrowser ? "正在安裝遊戲瀏覽器…" :
-            configuring ? "正在設定 Flash…" :
-            downloadingBrowser && preparingGame ? "正在下載遊戲瀏覽器…" :
-            testingConnections ? "正在測試線路…" : "▶  開始遊戲";
-        firstRunHint.Text = ready ? "官網登入使用 HTTP" : "首次自動準備 · 官網登入使用 HTTP";
+        loginAccount.Parent!.Enabled = !testingConnections;
+        loginPassword.Parent!.Enabled = !testingConnections;
+        rememberPassword.Enabled = !testingConnections;
+        play.Text = installingBrowser ? T("正在安裝遊戲瀏覽器…") :
+            configuring ? T("正在設定 Flash…") :
+            downloadingBrowser && preparingGame ? T("正在下載遊戲瀏覽器…") :
+            testingConnections ? T("正在測試線路…") : T("▶  開始遊戲");
+        firstRunHint.Text = ready ? T("官網登入使用 HTTP") : T("首次自動準備 · 官網登入使用 HTTP");
         openInstallFolder.Enabled = File.Exists(GameSetup.BrowserInstallerPath);
-        installedBrowserPath.Text = found ? browser : "尚未找到";
+        installedBrowserPath.Text = found ? browser : T("尚未找到");
         openBrowserFolder.Enabled = found;
     }
 
@@ -100,8 +100,8 @@ internal sealed partial class LauncherForm : Form
             return;
 
         configuring = true;
-        flashSetupStatus = "正在準備 Flash…";
-        downloadBar.Begin("Flash 下載與安裝進度");
+        flashSetupStatus = T("正在準備 Flash…");
+        downloadBar.Begin(T("Flash 下載與安裝進度"));
         var progress = new Progress<GameSetup.FlashProgress>(update =>
         {
             if (!configuring)
@@ -131,33 +131,33 @@ internal sealed partial class LauncherForm : Form
             catch (GameSetup.FlashDownloadException error)
             {
                 downloadBar.Hide();
-                if (!ConfirmAction("Flash 下載未完成", error.Message + "\n\n要改用本機的 ppflash.zip 嗎？"))
+                if (!ConfirmAction(T("Flash 下載未完成"), error.Message + T("\n\n要改用本機的 ppflash.zip 嗎？")))
                     return;
 
                 using var picker = new OpenFileDialog
                 {
-                    Title = "選擇專案提供的 ppflash.zip",
-                    Filter = "Flash 壓縮檔 (*.zip)|*.zip",
+                    Title = T("選擇專案提供的 ppflash.zip"),
+                    Filter = T("Flash 壓縮檔 (*.zip)|*.zip"),
                     CheckFileExists = true,
                 };
                 if (picker.ShowDialog(this) != DialogResult.OK)
                     return;
 
-                downloadBar.Begin("本機 Flash 安裝進度");
+                downloadBar.Begin(T("本機 Flash 安裝進度"));
                 await GameSetup.InstallFlashAsync(selectedBrowser, picker.FileName, progress);
             }
         }
         catch (UnauthorizedAccessException)
         {
-            ShowError("Windows 無法寫入 Browser 資料夾。請將整個啟動器資料夾移到可寫入的位置再試。");
+            ShowError(T("Windows 無法寫入 Browser 資料夾。請將整個啟動器資料夾移到可寫入的位置再試。"));
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
         {
-            ShowError("無法從 GitHub 下載 Flash。請確認網路連線後重試。");
+            ShowError(T("無法從 GitHub 下載 Flash。請確認網路連線後重試。"));
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException)
         {
-            ShowError("Flash 設定未完成。\n" + error.Message);
+            ShowError(T("Flash 設定未完成。\n") + error.Message);
         }
         finally
         {
@@ -173,7 +173,7 @@ internal sealed partial class LauncherForm : Form
             return;
         if (!direct && (loginAccount.Text.Trim().Length == 0 || loginPassword.TextLength == 0))
         {
-            ShowError("請先在主畫面輸入帳號和密碼，或選擇「直接進入遊戲」。");
+            ShowError(T("請先在主畫面輸入帳號和密碼，或選擇「直接進入遊戲」。"));
             if (loginAccount.Text.Trim().Length == 0)
                 loginAccount.Focus();
             else
@@ -181,12 +181,10 @@ internal sealed partial class LauncherForm : Form
             return;
         }
 
-        int route = automaticallySelectedRoute;
-
         DetectBrowser();
         if (browser is string readyBrowser && GameSetup.FlashReady(readyBrowser))
         {
-            OpenGame(readyBrowser, route, direct);
+            await StartOnTestedRouteAsync(readyBrowser, direct);
             return;
         }
 
@@ -213,7 +211,7 @@ internal sealed partial class LauncherForm : Form
             if (File.Exists(selectedBrowser) && GameSetup.FlashReady(selectedBrowser))
             {
                 settingsPanel.Visible = settingsWasVisible;
-                OpenGame(selectedBrowser, route, direct);
+                await StartOnTestedRouteAsync(selectedBrowser, direct);
             }
         }
         finally
@@ -224,6 +222,13 @@ internal sealed partial class LauncherForm : Form
                 RefreshStatus();
             }
         }
+    }
+
+    private async Task StartOnTestedRouteAsync(string browserPath, bool direct)
+    {
+        await TestConnectionsAsync();
+        if (!formCancellation.IsCancellationRequested && !IsDisposed && !Disposing)
+            OpenGame(browserPath, automaticallySelectedRoute, direct);
     }
 
     private void OpenGame(string selectedBrowser, int route, bool direct)
@@ -269,7 +274,7 @@ internal sealed partial class LauncherForm : Form
                 catch (System.Net.Sockets.SocketException)
                 {
                     destination = LoginHandoff.PortalHome;
-                    ShowNotice("改用官網登入", "無法準備自動登入。將開啟官網供你手動登入。");
+                    ShowNotice(T("改用官網登入"), T("無法準備自動登入。將開啟官網供你手動登入。"));
                 }
                 finally
                 {
@@ -288,7 +293,7 @@ internal sealed partial class LauncherForm : Form
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
         {
-            ShowError("無法啟動遊戲瀏覽器。\n" + error.Message);
+            ShowError(T("無法啟動遊戲瀏覽器。\n") + error.Message);
         }
         finally
         {
@@ -326,7 +331,7 @@ internal sealed partial class LauncherForm : Form
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Debug.WriteLine("無法寫入遊戲瀏覽器的首次啟動標記。");
+            Debug.WriteLine(T("無法寫入遊戲瀏覽器的首次啟動標記。"));
         }
     }
 
@@ -378,7 +383,7 @@ internal sealed partial class LauncherForm : Form
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException
             or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Debug.WriteLine("無法自動開啟已選線路。");
+            Debug.WriteLine(T("無法自動開啟已選線路。"));
         }
         finally { observation.Cancel(); }
     }
@@ -389,7 +394,7 @@ internal sealed partial class LauncherForm : Form
         {
             activeDownload.Cancel();
             browserInstall.Enabled = false;
-            setupHint.Text = "正在取消下載…";
+            setupHint.Text = T("正在取消下載…");
             return;
         }
 
@@ -417,12 +422,12 @@ internal sealed partial class LauncherForm : Form
         }
         catch (UnauthorizedAccessException)
         {
-            ShowError("無法寫入啟動器資料夾。請將整個資料夾移到「下載」等可寫入位置再試。");
+            ShowError(T("無法寫入啟動器資料夾。請將整個資料夾移到「下載」等可寫入位置再試。"));
             return false;
         }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or InvalidOperationException)
         {
-            ShowError("瀏覽器安裝未完成。\n" + error.Message);
+            ShowError(T("瀏覽器安裝未完成。\n") + error.Message);
             return false;
         }
         finally
@@ -443,11 +448,11 @@ internal sealed partial class LauncherForm : Form
         browserInstaller = null;
         using var download = new CancellationTokenSource();
         browserDownload = download;
-        browserDownloadStatus = "正在連線到 360 下載伺服器…";
-        downloadBar.Begin("瀏覽器下載進度");
+        browserDownloadStatus = T("正在連線到 360 下載伺服器…");
+        downloadBar.Begin(T("瀏覽器下載進度"));
         var speedClock = Stopwatch.StartNew();
         long sampledBytes = 0;
-        string speed = "計算速度中…";
+        string speed = T("計算速度中…");
         var progress = new Progress<long>(received =>
         {
             if (browserDownload != download || download.IsCancellationRequested)
@@ -469,7 +474,7 @@ internal sealed partial class LauncherForm : Form
                 speedClock.Restart();
             }
             string amount = $"{received / 1_000_000d:F1} / {total / 1_000_000d:F1} MB";
-            browserDownloadStatus = received == total ? $"100%  ·  {amount}  ·  正在驗證…" :
+            browserDownloadStatus = received == total ? F($"100%  ·  {amount}  ·  正在驗證…") :
                 $"{percent}%  ·  {amount}  ·  {speed}";
             setupHint.Text = browserDownloadStatus;
         });
@@ -487,15 +492,15 @@ internal sealed partial class LauncherForm : Form
         }
         catch (HttpRequestException)
         {
-            ShowError("無法從 360 下載安裝程式。請重試。");
+            ShowError(T("無法從 360 下載安裝程式。請重試。"));
         }
         catch (UnauthorizedAccessException)
         {
-            ShowError("無法寫入啟動器所在的資料夾。請把啟動器移到「下載」等可寫入的資料夾，。");
+            ShowError(T("無法寫入啟動器所在的資料夾。請把啟動器移到「下載」等可寫入的資料夾，。"));
         }
         catch (Exception error) when (error is IOException or InvalidDataException)
         {
-            ShowError("下載未完成。\n" + error.Message);
+            ShowError(T("下載未完成。\n") + error.Message);
         }
         finally
         {
@@ -516,10 +521,10 @@ internal sealed partial class LauncherForm : Form
         }
         catch (Win32Exception)
         {
-            ShowError("無法開啟資料夾。請複製儲存位置，貼到檔案總管。");
+            ShowError(T("無法開啟資料夾。請複製儲存位置，貼到檔案總管。"));
         }
     }
 
     private void ShowError(string message) =>
-        ShowNotice("啟動器提示", message, warning: true);
+        ShowNotice(T("啟動器提示"), message, warning: true);
 }

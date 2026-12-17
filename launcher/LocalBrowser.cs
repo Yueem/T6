@@ -25,11 +25,11 @@ internal static class LocalBrowser
         if (Find() is not null)
             return;
         if (Directory.Exists(DirectoryPath) || File.Exists(DirectoryPath))
-            throw new InvalidOperationException("現有的 Browser 資料夾不完整。請先將它備份移開，再按「開始遊戲」。");
+            throw new InvalidOperationException(T("現有的 Browser 資料夾不完整。請先將它備份移開，再按「開始遊戲」。"));
 
         var tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
         if (!File.Exists(tar))
-            throw new InvalidOperationException("找不到 Windows 內建的 tar.exe。請使用含有此工具的 Windows 10 22H2 或 Windows 11。");
+            throw new InvalidOperationException(T("找不到 Windows 內建的 tar.exe。請使用含有此工具的 Windows 10 22H2 或 Windows 11。"));
 
         string staging = Path.Combine(AppContext.BaseDirectory, ".t6-browser-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
@@ -40,7 +40,7 @@ internal static class LocalBrowser
             {
                 byte[] hash = await SHA256.HashDataAsync(source, cancellation);
                 if (source.Length != GameSetup.BrowserInstallerBytes || !GameSetup.MatchesBrowserHash(hash))
-                    throw new InvalidDataException("360 安裝檔未通過驗證，請重新下載。");
+                    throw new InvalidDataException(T("360 安裝檔未通過驗證，請重新下載。"));
                 source.Position = PackedOffset;
                 await using var output = File.Create(packed);
                 byte[] buffer = new byte[65_536];
@@ -58,7 +58,7 @@ internal static class LocalBrowser
             await ExtractAsync(tar, Path.Combine(staging, "chrome.7z"), staging, cancellation);
             string extracted = Path.Combine(staging, "Chrome-bin");
             if (!HasBrowserFiles(extracted))
-                throw new InvalidDataException("解壓後找不到完整的 360 瀏覽器檔案。");
+                throw new InvalidDataException(T("解壓後找不到完整的 360 瀏覽器檔案。"));
 
             await File.WriteAllTextAsync(Path.Combine(extracted, ExecutableName) + ":Zone.Identifier",
                 "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=" + GameSetup.BrowserDownload + "\r\n", cancellation);
@@ -94,7 +94,7 @@ internal static class LocalBrowser
         start.ArgumentList.Add("-C");
         start.ArgumentList.Add(target);
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("無法啟動解壓工具。");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException(T("無法啟動解壓工具。"));
         var readError = process.StandardError.ReadToEndAsync();
         try
         {
@@ -110,6 +110,6 @@ internal static class LocalBrowser
 
         string errors = (await readError).Trim();
         if (process.ExitCode != 0)
-            throw new InvalidDataException("無法解壓 360 瀏覽器。\n" + errors);
+            throw new InvalidDataException(T("無法解壓 360 瀏覽器。\n") + errors);
     }
 }

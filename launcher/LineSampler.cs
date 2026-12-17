@@ -179,12 +179,12 @@ internal static class LineSampler
         {
             if (!cancellation.IsCancellationRequested)
                 lock (sample)
-                    sample.Result = new Probe(null, "逾時");
+                    sample.Result = new Probe(null, T("逾時"));
         }
         catch (HttpRequestException)
         {
             lock (sample)
-                sample.Result = new Probe(null, "連線失敗");
+                sample.Result = new Probe(null, T("連線失敗"));
         }
     }
 }

@@ -11,7 +11,7 @@ internal sealed partial class LauncherForm
 
     private void BuildAccountField()
     {
-        var accounts = new SettingsButton { Text = "▾", AccessibleName = "已儲存的帳號" };
+        var accounts = new SettingsButton { Text = "▾", AccessibleName = T("已儲存的帳號") };
         var field = new PathField(loginAccount, accounts);
         Place(mainPanel, field, 20, 257, 194, 28, 10);
         Place(mainPanel, rememberPassword, 99, 236, 115, 20, 8.5f, FontStyle.Bold);
@@ -34,8 +34,8 @@ internal sealed partial class LauncherForm
         };
 
         var hint = new ToolTip();
-        hint.SetToolTip(accounts, "選擇已儲存的帳號");
-        hint.SetToolTip(rememberPassword, "此電腦確認登入成功後，才會加密儲存帳號和密碼。");
+        hint.SetToolTip(accounts, T("選擇已儲存的帳號"));
+        hint.SetToolTip(rememberPassword, T("此電腦確認登入成功後，才會加密儲存帳號和密碼。"));
         field.Disposed += (_, _) => hint.Dispose();
     }
 
@@ -45,7 +45,7 @@ internal sealed partial class LauncherForm
         try { entries = SavedLogins.Read(); }
         catch (Exception error) when (IsSavedLoginError(error))
         {
-            ShowNotice("無法讀取登入記錄", "請使用原本儲存記錄的 Windows 帳戶，或手動輸入帳密。");
+            ShowNotice(T("無法讀取登入記錄"), T("請使用原本儲存記錄的 Windows 帳戶，或手動輸入帳密。"));
             return;
         }
 
@@ -73,11 +73,11 @@ internal sealed partial class LauncherForm
 
         string current = loginAccount.Text.Trim();
         if (entries.Count == 0)
-            menu.Items.Add(new ToolStripMenuItem("尚無已儲存的帳號") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem(T("尚無已儲存的帳號")) { Enabled = false });
         else if (entries.ContainsKey(current))
         {
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("移除此帳號的登入記錄", null, (_, _) => ForgetSavedAccount(current));
+            menu.Items.Add(T("移除此帳號的登入記錄"), null, (_, _) => ForgetSavedAccount(current));
         }
 
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
@@ -89,7 +89,7 @@ internal sealed partial class LauncherForm
         try { SavedLogins.Remove(account); }
         catch (Exception error) when (IsSavedLoginError(error))
         {
-            ShowNotice("無法移除登入記錄", "請確認啟動器資料夾的 Data 目錄可寫入後再試。");
+            ShowNotice(T("無法移除登入記錄"), T("請確認啟動器資料夾的 Data 目錄可寫入後再試。"));
             return;
         }
 
@@ -109,7 +109,7 @@ internal sealed partial class LauncherForm
         try { SavedLogins.Save(account, password); }
         catch (Exception error) when (IsSavedLoginError(error))
         {
-            ShowNotice("無法儲存登入記錄", "請確認啟動器資料夾的 Data 目錄可寫入，並使用原本儲存記錄的 Windows 帳戶。");
+            ShowNotice(T("無法儲存登入記錄"), T("請確認啟動器資料夾的 Data 目錄可寫入，並使用原本儲存記錄的 Windows 帳戶。"));
         }
     }
 
@@ -120,7 +120,7 @@ internal sealed partial class LauncherForm
     {
         internal RememberToggle()
         {
-            Text = "記住密碼";
+            Text = T("記住密碼");
             BackColor = Color.Transparent;
             Cursor = Cursors.Hand;
             SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer

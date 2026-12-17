@@ -19,11 +19,11 @@ internal static class LoginHandoff
         bool remember, CancellationToken cancellation)
     {
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        string windowTitle = "第六大陸登入 " + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
+        string windowTitle = T("第六大陸登入 ") + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
         var (css, backdrop) = Theme.Value;
         var page = Encoding.UTF8.GetBytes($$"""
             <!doctype html>
-            <html lang="zh-Hant">
+            <html lang="{{Language}}">
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,19 +34,19 @@ internal static class LoginHandoff
             <main class="scene" id="t6-login-bridge" data-route="{{route}}" data-remember="{{(remember ? "yes" : "no")}}">
               <img class="backdrop" src="data:image/jpeg;base64,{{backdrop}}" alt="">
               <section class="login-card" aria-labelledby="login-title">
-                <h1 id="login-title">正在登入第六大陸</h1>
-                <p class="status" id="login-status" role="status">正在準備送出登入表單…</p>
-                <div class="progress" role="progressbar" aria-label="登入進度"
+                <h1 id="login-title">{{T("正在登入第六大陸")}}</h1>
+                <p class="status" id="login-status" role="status">{{T("正在準備送出登入表單…")}}</p>
+                <div class="progress" role="progressbar" aria-label="{{T("登入進度")}}"
                      style="--prepare-time: {{AutoSubmitDelayMilliseconds}}ms"><span></span></div>
                 <form id="t6-login-form" method="post" action="{{PortalAction}}" autocomplete="off">
                   <input type="hidden" name="game" value="">
                   <input type="hidden" name="username" value="{{WebUtility.HtmlEncode(account)}}">
                   <input type="hidden" name="password" value="{{WebUtility.HtmlEncode(password)}}">
-                  <button class="primary" type="submit">立即登入</button>
+                  <button class="primary" type="submit">{{T("立即登入")}}</button>
                 </form>
-                <nav class="alternatives" aria-label="其他登入方式">
-                  <a href="{{PortalHome}}">前往官網手動登入</a>
-                  <a href="{{WebUtility.HtmlEncode(directUrl)}}">直接開啟遊戲</a>
+                <nav class="alternatives" aria-label="{{T("其他登入方式")}}">
+                  <a href="{{PortalHome}}">{{T("前往官網手動登入")}}</a>
+                  <a href="{{WebUtility.HtmlEncode(directUrl)}}">{{T("直接開啟遊戲")}}</a>
                 </nav>
               </section>
             </main>
@@ -63,8 +63,8 @@ internal static class LoginHandoff
                 sent = true;
                 document.getElementById("t6-login-bridge").classList.add("is-submitting");
                 button.disabled = true;
-                button.textContent = "登入中…";
-                document.getElementById("login-status").textContent = "正在等待官網回應…";
+                button.textContent = "{{T("登入中…")}}";
+                document.getElementById("login-status").textContent = "{{T("正在等待官網回應…")}}";
                 HTMLFormElement.prototype.submit.call(form);
                 clearFields();
             }

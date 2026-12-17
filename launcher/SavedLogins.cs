@@ -20,7 +20,7 @@ internal static class SavedLogins
         {
             using var file = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (file.Length is < 1 or > MaximumFileBytes)
-                throw new InvalidDataException("登入記錄檔案大小不正確。");
+                throw new InvalidDataException(T("登入記錄檔案大小不正確。"));
             encrypted = new byte[(int)file.Length];
             file.ReadExactly(encrypted);
         }
@@ -31,7 +31,7 @@ internal static class SavedLogins
         try
         {
             return JsonSerializer.Deserialize<Dictionary<string, string>>(data)
-                ?? throw new InvalidDataException("登入記錄格式不正確。");
+                ?? throw new InvalidDataException(T("登入記錄格式不正確。"));
         }
         finally { CryptographicOperations.ZeroMemory(data); }
     }
@@ -48,7 +48,7 @@ internal static class SavedLogins
         try
         {
             if (!gate.WaitOne(TimeSpan.FromSeconds(2)))
-                throw new IOException("登入記錄正在使用中。");
+                throw new IOException(T("登入記錄正在使用中。"));
         }
         catch (AbandonedMutexException) { /* The previous writer stopped. The file is replaced atomically. */ }
 
@@ -68,7 +68,7 @@ internal static class SavedLogins
             try { encrypted = Protect(data, encrypt: true); }
             finally { CryptographicOperations.ZeroMemory(data); }
             if (encrypted.Length > MaximumFileBytes)
-                throw new IOException("登入記錄已達容量上限。");
+                throw new IOException(T("登入記錄已達容量上限。"));
 
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             string pending = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";

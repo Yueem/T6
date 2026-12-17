@@ -13,17 +13,25 @@ internal static class PortalLogin
         var destination = Path.Combine(GameSetup.DataPath, "PortalBridge-6");
         Directory.CreateDirectory(destination);
         var assembly = typeof(PortalLogin).Assembly;
-        foreach (string name in new[] { "Manifest.json", "Background.js", "Bootstrap.js", "PortalPage.js", "Start.html", "Start.js" })
+        foreach (string name in new[] { "Background.js", "Bootstrap.js", "PortalPage.js", "Start.html", "Start.js" })
         {
             using var resource = assembly.GetManifestResourceStream($"T6Launcher.Portal.{name}")
-                ?? throw new IOException("登入轉接檔案缺失。");
-            WriteIfChanged(Path.Combine(destination, name == "Manifest.json" ? "manifest.json" : name), resource);
+                ?? throw new IOException(T("登入轉接檔案缺失。"));
+            WriteIfChanged(Path.Combine(destination, name), resource);
         }
+
+        using var manifest = new StreamReader(assembly.GetManifestResourceStream("T6Launcher.Portal.Manifest.json")!);
+        const string extensionTitle = "第六大陸啟動器網站轉接";
+        string manifestText = manifest.ReadToEnd().Replace(extensionTitle, T(extensionTitle), StringComparison.Ordinal);
+        using var manifestBytes = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(manifestText));
+        WriteIfChanged(Path.Combine(destination, "manifest.json"), manifestBytes);
+        using var locale = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(BrowserLocaleScript()));
+        WriteIfChanged(Path.Combine(destination, "Locale.js"), locale);
 
         foreach (string name in new[] { "LoginHandoff.css", "Backdrop.jpg" })
         {
             using var resource = assembly.GetManifestResourceStream($"T6Launcher.{name}")
-                ?? throw new IOException("登入畫面檔案缺失。");
+                ?? throw new IOException(T("登入畫面檔案缺失。"));
             WriteIfChanged(Path.Combine(destination, name), resource);
         }
 

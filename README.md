@@ -25,6 +25,11 @@
 
 更新前先完全關閉啟動器與遊戲瀏覽器，再下載新版，安裝到原本的位置。要解除安裝，可使用 Windows 的「已安裝的應用程式」，或開啟安裝資料夾內的 `Uninstall.exe`。畫面上可選擇是否一併刪除已儲存的帳密。
 
+## 原始碼與建置
+
+- [啟動器原始碼與建置說明](launcher/README.md)
+- [Windows 安裝程式原始碼](installer/Installer.nsi)
+
 <details>
 <summary>手動準備的檔案</summary>
 

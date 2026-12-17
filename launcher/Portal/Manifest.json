@@ -1,0 +1,39 @@
+{
+  "manifest_version": 2,
+  "name": "第六大陸啟動器網站轉接",
+  "version": "4.6",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoy6UgKPJZXqYhWLr7sjUDC3FWeu5WHZl0qhixlTtZGUqV25dftZWLvcncJas4/0LOuGmnGna1rdoIEht9TpBQUSdMaSzx3WQ766zlFiMqQV0PtMUpDHtMozLUW+Rjkghgkcx5anJ6OrKNhe8n5fsSdjgx6l1yRwqHm2LISkMZx2NkGh7snqv8ONP1Fwkp42wXHa1dLhkZmWGzxBoSs0KysRuYJiplnQNBL+HeUnBVJOLd+uAn1mOTgkf44eh1LaA+Z7nDHQTqqpS1uV4ccq3j41/WJHYOWnqOpi9wcqf1FEu9qqPLvlXq/pCSXlK9R8w0HVV9GKid4JENNeGkj7ATQIDAQAB",
+  "permissions": [
+    "webRequest",
+    "http://www.zhaijidi.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "scripts": [
+      "Routes.js",
+      "Background.js"
+    ],
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://www.zhaijidi.com/*"
+      ],
+      "js": [
+        "Locale.js",
+        "PortalPage.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "Bootstrap.js"
+      ],
+      "run_at": "document_end"
+    }
+  ]
+}

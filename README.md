@@ -3,7 +3,7 @@
 > [!TIP]
 > **📥 [前往最新發佈頁下載 Windows 安裝檔](https://github.com/Yueem/T6/releases/latest)**
 >
-> 到發佈說明的「下載與更新」段落，點選 Windows 安裝檔連結。[查看所有版本](https://github.com/Yueem/T6/releases)
+> 在發佈說明開頭點選 Windows 安裝檔連結。[查看所有版本](https://github.com/Yueem/T6/releases)
 
 <p align="center">
   <img src="launcher/Assets/Logo.png" width="320" alt="第六大陸遊戲標誌">
@@ -16,6 +16,20 @@
 1. **下載並安裝**。從[最新發佈頁](https://github.com/Yueem/T6/releases/latest)下載安裝檔。閱讀 360Chrome 與 Flash 的使用說明後，選擇安裝位置和語言。首次安裝預設繁體中文，也可選簡體中文。
 2. **開啟啟動器**。輸入宅基地帳密後按「開始遊戲」，或按「直接進入遊戲」並在遊戲內手動登入。
 3. **等待啟動器選線**。第一次會先準備遊戲瀏覽器與 Flash。環境就緒後，啟動器會自動測速並開啟選出的線路。
+
+## 🎯 遊戲線路
+
+按「開始遊戲」或「直接進入遊戲」後，啟動器會測試下列五個網域，優先比較連線成功次數，再比較延遲中位數。選好線路後才會開啟遊戲。
+
+| 線路 | 測速網域 |
+| --- | --- |
+| 第六大陸 | `a.center.this6.com` |
+| 移動入口 T1 | `t1.7juju.com` |
+| 移動入口 T6 | `t6.7juju.com` |
+| 海外入口 HK | `hk.7juju.com` |
+| 移動入口 T2 | `t2.7juju.com` |
+
+若要手動選線，請先登入宅基地，再從會員頁點選對應入口。 [宅基地登入頁](http://www.zhaijidi.com/)
 
 ## 🖼️ 登入畫面
 

@@ -10,7 +10,7 @@ SetCompressor lzma
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.4.3"
+!define VERSION "0.4.4"
 !define PRODUCT "第六大陸啟動器"
 !define PRODUCT_HANS "第六大陆启动器"
 !define SETTINGS_KEY "Software\T6LauncherSetup"

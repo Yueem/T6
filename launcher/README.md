@@ -19,7 +19,7 @@ Windows 安裝版會先詢問安裝程式語言，顯示 360Chrome 和 Flash 的
 
 瀏覽器安裝檔及 `Browser` 都在 `T6Launcher.exe` 的同一層。可以用「設定」查看路徑。第一次準備瀏覽器使用 Windows 內建的 `tar.exe`。如果下載出錯，可以重新按「開始遊戲」再試。
 
-啟動器首次建立遊戲專用的 360Chrome 設定檔時，會將宅基地登入頁設為主頁，並關閉啟動時的預設瀏覽器檢查、搜尋熱詞與網址列的 360 推薦。頭像、首頁按鈕、搜尋欄、收藏欄、下載按鈕、收藏夾按鈕及網頁回收站按鈕預設關閉，玩家可在瀏覽器設定自行開啟。[宅基地登入頁](http://www.zhaijidi.com/)
+啟動器首次建立遊戲專用的 360Chrome 設定檔時，會將宅基地登入頁設為主頁，並關閉啟動時的預設瀏覽器檢查、搜尋熱詞與網址列的 360 推薦。v0.4.4 會為遊戲專用設定檔關閉 360 首次導覽與導覽中的 11 個工具欄選項。舊版玩家請先關閉所有 360Chrome 視窗再啟動，讓設定套用一次，之後仍可自行調整工具欄。[宅基地登入頁](http://www.zhaijidi.com/)
 
 每次按「開始遊戲」或「直接進入遊戲」時，會在開啟瀏覽器前自動測速。每條線路最多做三次 HTTP 回應時間測試。系統會優先選擇成功次數最多的入口，成功次數相同則比較延遲中位數。若各入口都成功不到兩次，就沿用本次啟動器先前選出的線路，首次則使用主站。若三次成功的線路已確定領先，會提前結束其餘追不上的測試。
 
@@ -53,6 +53,6 @@ dotnet publish launcher/T6Launcher.csproj -c Release -r win-x64 --self-contained
 
 發布目錄中的 `T6Launcher.exe` 內含 .NET 執行階段。瀏覽器與 Flash 由玩家第一次使用時個別取得。
 
-建置安裝版時，將相同的發佈命令輸出到 `dist/setup-v0.4.3`，再執行 `makensis -INPUTCHARSET UTF8 installer/Installer.nsi`。安裝程式會輸出到 `download`。
+建置安裝版時，將相同的發佈命令輸出到 `dist/setup-v0.4.4`，再執行 `makensis -INPUTCHARSET UTF8 installer/Installer.nsi`。安裝程式會輸出到 `download`。
 
 有受 Windows 信任的程式碼簽章後，先用 Authenticode 和 RFC 3161 時間戳記簽署 `T6Launcher.exe`。編譯安裝程式時，將 `INSTALLER_PAYLOAD` 設為已簽署的 EXE 路徑，並將 `AUTHENTICODE_SIGN` 設為簽署命令或包裝腳本。NSIS 會將解除安裝程式及最終安裝檔的路徑分別傳入此命令，簽署失敗時會中止建置。發佈前請在 Windows 確認三個執行檔的簽章及時間戳記。

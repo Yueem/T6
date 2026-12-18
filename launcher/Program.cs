@@ -238,8 +238,8 @@ internal sealed partial class LauncherForm : Form
         {
             string profile = Path.Combine(GameSetup.DataPath, "BrowserProfileV3");
             Directory.CreateDirectory(profile);
-            BrowserProfile.PrepareDefaults(profile);
             PrepareFirstRunMarker(profile);
+            BrowserProfile.PrepareDefaults(profile, selectedBrowser);
             loginWatcher?.Cancel();
             var start = BrowserProcess(selectedBrowser, profile);
             LoginHandoff.Attempt? login = null;

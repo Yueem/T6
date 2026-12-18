@@ -10,7 +10,7 @@ SetCompressor lzma
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.4.2"
+!define VERSION "0.4.4"
 !define PRODUCT "第六大陸啟動器"
 !define PRODUCT_HANS "第六大陆启动器"
 !define SETTINGS_KEY "Software\T6LauncherSetup"
@@ -21,6 +21,16 @@ SetCompressor lzma
 !ifndef INSTALLER_OUTPUT
 !define INSTALLER_OUTPUT "../download/T6Launcher-v${VERSION}-Setup-win-x64.exe"
 !endif
+!ifdef AUTHENTICODE_SIGN
+  !ifndef INSTALLER_PAYLOAD
+    !error "Set INSTALLER_PAYLOAD to the signed T6Launcher.exe before signing the installer."
+  !endif
+  !uninstfinalize '${AUTHENTICODE_SIGN} "%1"' = 0
+  !finalize '${AUTHENTICODE_SIGN} "%1"' = 0
+!endif
+!ifndef INSTALLER_PAYLOAD
+!define INSTALLER_PAYLOAD "../dist/setup-v${VERSION}/T6Launcher.exe"
+!endif
 
 Name "$(SetupProduct)"
 BrandingText "T6 Launcher v${VERSION}"
@@ -29,7 +39,7 @@ InstallDir "$LOCALAPPDATA\Programs\T6Launcher"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 ShowInstDetails hide
 ShowUninstDetails hide
-VIProductVersion "${VERSION}.1"
+VIProductVersion "${VERSION}.2"
 VIAddVersionKey /LANG=1028 "FileDescription" "第六大陸啟動器安裝程式"
 VIAddVersionKey /LANG=1028 "ProductName" "${PRODUCT}"
 VIAddVersionKey /LANG=1028 "FileVersion" "${VERSION}"
@@ -119,15 +129,10 @@ Page custom LanguagePage LanguagePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE VerifyDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowInstallProgress
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE CloseInstallProgress
 !define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "$(InstalledProgress)"
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_NOAUTOCLOSE
-!define MUI_FINISHPAGE_TITLE "$(FinishTitle)"
-!define MUI_FINISHPAGE_TEXT "$(FinishText)"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\T6Launcher.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "$(LaunchText)"
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
-!insertmacro MUI_PAGE_FINISH
+Page custom FinishPage FinishPageLeave
 
 !insertmacro MUI_UNPAGE_CONFIRM
 UninstPage custom un.DataPage un.DataPageLeave
@@ -167,6 +172,11 @@ LicenseLangString UsageNotice ${LANG_ENGLISH} "Notice.en.txt"
 !insertmacro Copy3 WelcomeText "請閱讀遊戲元件使用說明，再選擇安裝位置。$\r$\n$\r$\n安裝完成後，可從桌面或開始功能表開啟啟動器。" "请阅读游戏组件使用说明，再选择安装位置。$\r$\n$\r$\n安装完成后，可从桌面或开始菜单打开启动器。" "Review the game component notice and choose where to install the launcher.$\r$\n$\r$\nAfter setup, open T6 Launcher from the desktop or Start menu."
 !insertmacro Copy3 FinishTitle "啟動器已安裝完成" "启动器已安装完成" "T6 Launcher is ready"
 !insertmacro Copy3 FinishText "第一次按下「開始遊戲」時，啟動器會顯示 360Chrome 和 Flash 的準備進度。" "首次点击“开始游戏”时，启动器会显示 360Chrome 和 Flash 的准备进度。" "The first time you select Start Game, the launcher will show setup progress for 360Chrome and Flash."
+!insertmacro Copy3 FinishLater "稍後開啟" "稍后打开" "Open later"
+!insertmacro Copy3 FinishLaunchError "無法開啟啟動器。你可以從安裝資料夾開啟 T6Launcher.exe。" "无法打开启动器。可以从安装文件夹打开 T6Launcher.exe。" "Could not open the launcher. You can open T6Launcher.exe from the installation folder."
+!insertmacro Copy3 PrepareStep "準備安裝資料夾" "准备安装文件夹" "Prepare the installation folder"
+!insertmacro Copy3 ExtractStep "解壓縮啟動器" "解压启动器" "Extract the launcher"
+!insertmacro Copy3 RegisterStep "建立捷徑與解除安裝程式" "创建快捷方式和卸载程序" "Create shortcuts and the uninstaller"
 !insertmacro Copy3 PrepareProgress "正在準備安裝資料夾…" "正在准备安装文件夹…" "Preparing the installation folder…"
 !insertmacro Copy3 ExtractProgress "正在解壓縮啟動器檔案…" "正在解压启动器文件…" "Extracting launcher files…"
 !insertmacro Copy3 RegisterProgress "正在建立解除安裝程式與捷徑…" "正在创建卸载程序和快捷方式…" "Creating the uninstaller and shortcuts…"
@@ -174,8 +184,9 @@ LicenseLangString UsageNotice ${LANG_ENGLISH} "Notice.en.txt"
 !insertmacro Copy3 RemovingProgress "正在移除啟動器與遊戲元件…" "正在移除启动器和游戏组件…" "Removing the launcher and game components…"
 !insertmacro Copy3 CleaningProgress "正在清理捷徑與 Windows 安裝記錄…" "正在清理快捷方式和 Windows 安装记录…" "Removing shortcuts and the Windows installation entry…"
 
-!insertmacro StyleProgress ShowInstallProgress
+!insertmacro StyleProgress StyleInstallBar
 !insertmacro StyleProgress un.ShowProgress
+!include "InstallerPages.nsh"
 
 Function .onInit
   IfSilent 0 +2
@@ -257,17 +268,23 @@ FunctionEnd
 
 Section "T6 Launcher"
   SetShellVarContext current
+  StrCpy $InstallPhase 1
+  Call UpdateInstallStages
   !insertmacro Stage "$(PrepareProgress)"
   ClearErrors
   SetOutPath "$INSTDIR"
   IfErrors install_failed
   SetOverwrite on
+  StrCpy $InstallPhase 2
+  Call UpdateInstallStages
   !insertmacro Stage "$(ExtractProgress)"
-  File /oname=.t6-launcher.new "../dist/setup-v${VERSION}/T6Launcher.exe"
+  File /oname=.t6-launcher.new "${INSTALLER_PAYLOAD}"
   IfErrors install_failed
 
   System::Call 'kernel32::MoveFileExW(w "$INSTDIR\.t6-launcher.new", w "$INSTDIR\T6Launcher.exe", i 9) i.r0'
   StrCmp $0 0 install_failed
+  StrCpy $InstallPhase 3
+  Call UpdateInstallStages
   !insertmacro Stage "$(RegisterProgress)"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   IfErrors install_failed
@@ -317,6 +334,8 @@ Section "T6 Launcher"
   !insertmacro CreateManagedShortcut "${DESKTOP_LINK}" "DesktopShortcut"
   CreateDirectory "${MENU_DIR}"
   !insertmacro CreateManagedShortcut "${MENU_LINK}" "StartMenuShortcut"
+  StrCpy $InstallPhase 4
+  Call UpdateInstallStages
   !insertmacro Stage "$(InstalledProgress)"
   SetDetailsPrint both
   Goto install_done
